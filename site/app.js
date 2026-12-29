@@ -348,6 +348,7 @@
     savedQuiz = raw;
     attemptId = typeof id === "string" && /^\d{1,10}-\d{1,10}$/.test(id) ? id : undefined;
     $("sessionNotice").hidden = true;
+    $("pausedConflict").hidden = true;
     $("replaceNotice").hidden = true;
   }
   function canSaveQuiz() {
@@ -355,6 +356,7 @@
     if (readSaved(LS.session) === savedQuiz) return true;
     savedQuiz = undefined;
     $("sessionNotice").hidden = false;
+    $("pausedConflict").hidden = false;
     return false;
   }
   function replaceQuiz() {
@@ -1327,15 +1329,16 @@
   };
   // Keep the question DOM and partial answers in place while the quiz is
   // hidden. Resuming the same tab must not restart or reshuffle anything.
-  $("pauseBtn").onclick = () => {
+  function pauseQuiz(focus) {
     if (!S || S.finished || !clock) return;
     saveSession();
     stopTimer();
     $("pausedInfo").textContent = `Question ${S.idx + 1} of ${S.order.length} · Time ${fmtTime(S.elapsed)}`;
     $("quizExportStatus").textContent = "";
     show("paused");
-    $("pausedTitle").focus();
-  };
+    if (focus) $("pausedTitle").focus();
+  }
+  $("pauseBtn").onclick = () => pauseQuiz(true);
   $("continueBtn").onclick = () => {
     if (!S || S.finished || $("screen-paused").classList.contains("hidden")) return;
     canSaveQuiz();
@@ -1447,6 +1450,23 @@
     else if (!S.finished) canSaveQuiz();
   });
 
-  // Save the last few seconds when leaving an active quiz.
-  window.addEventListener("beforeunload", () => { if (S && !S.finished) saveSession(); });
+  // Switching tabs saves the last fraction of a second but leaves the clock
+  // running. Time spent on a different page in this tab is a break.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && clock) saveSession();
+  });
+  window.addEventListener("pagehide", (event) => {
+    if (event.persisted) pauseQuiz(false);
+    else if (clock) saveSession();
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted || !BANK.length) return;
+    if (!S) {
+      refreshStartStats();
+    } else if (!S.finished) {
+      // A cached document can miss another tab's storage event.
+      canSaveQuiz();
+      if (!clock) $("pausedTitle").focus();
+    }
+  });
 })();
