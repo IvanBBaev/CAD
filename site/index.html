@@ -156,6 +156,21 @@
         </div>
       </div>
 
+      <section class="card topic-results" aria-labelledby="topicTitle">
+        <h2 id="topicTitle">Accuracy by topic</h2>
+        <p id="topicNote">Topics are estimated from question wording. Skipped questions do not count as attempts.</p>
+        <table aria-labelledby="topicTitle" aria-describedby="topicNote">
+          <thead>
+            <tr>
+              <th scope="col">Topic</th>
+              <th scope="col">Attempted</th>
+              <th scope="col">Correct</th>
+              <th scope="col">Accuracy</th>
+            </tr>
+          </thead>
+          <tbody id="topicRows"></tbody>
+        </table>
+      </section>
       <section id="reviewList" tabindex="-1" aria-label="Answer review"></section>
     </section>
   </main>

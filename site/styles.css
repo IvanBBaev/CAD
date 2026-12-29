@@ -290,6 +290,18 @@ a { color: var(--blue); }
 }
 .topbar .support-link:hover { color: var(--accent); }
 
+.topic-results p { color: var(--text-dim); line-height: 1.5; }
+.topic-results table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.topic-results th, .topic-results td {
+  padding: 10px 4px; text-align: right; border-bottom: 1px solid var(--border);
+}
+.topic-results th:first-child { text-align: left; }
+.topic-results tbody th { font-weight: 500; }
+@media (max-width: 480px) {
+  .topic-results table { font-size: 0.875rem; }
+  .topic-results th { overflow-wrap: anywhere; }
+}
+
 @media (max-width: 560px) {
   .qtext { font-size: 16px; }
   .topbar .brand small { display: none; }

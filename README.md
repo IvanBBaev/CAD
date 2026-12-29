@@ -31,6 +31,14 @@ This is a practice exam for the **ServiceNow Certified Application Developer (CA
 - Flow Designer — Visual workflows, triggers, subflows
 - Service Portal — Widgets, configuration, theming
 
+**Topic accuracy.** Results show correct answers and attempts for each topic,
+starting with the lowest accuracy. A multi-answer question counts once and
+requires the exact set. Skips are excluded. A dash means nothing was attempted.
+The quiz uses a matching `topic` label when available. Otherwise it estimates
+one from terms in the question text alone. Multiple matches appear under
+**Mixed topics** and questions with no match under **Unclassified**. These
+groups are study aids and do not affect scoring.
+
 **Study tips:** Practice mode gives instant feedback for learning. Exam mode simulates the real test with timed scoring. Multi-answer questions require *all* correct answers marked. Use keyboard shortcuts (A–J, →/←, Shift+F) for faster navigation.
 
 ## Scoring

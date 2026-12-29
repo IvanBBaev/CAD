@@ -711,6 +711,62 @@
     showResults({ correct, wrong, skip, pct, passed });
   }
 
+  // Match the study areas in the README using the stem alone. Options can
+  // mention unrelated topics as distractors and must never affect the score.
+  const TOPICS = [
+    ["Forms & Fields", /\b(?:form (?:designer|layout|view)s?|field types?|dictionary entr(?:y|ies))\b/],
+    ["Business Rules", /\bbusiness rules?\b/],
+    ["Client Scripts", /\b(?:client scripts?|onchange|onload|onsubmit|oncelledit|g_form|glideform)\b/],
+    ["Server Scripts", /\b(?:server scripts?|gliderecord|glideajax|glideaggregate|glidesystem|script includes?)\b|\bgs\./],
+    ["Update Sets & Source Control", /\b(?:update sets?|source control|git|branches|repositories)\b/],
+    ["Integrations", /\b(?:rest(?:ful)? (?:apis?|messages?|endpoints?)|soap|webhooks?|web services?|integrationhub)\b/],
+    ["Application Scope", /\b(?:application scope|cross[- ]scope|scoped applications?|namespace)\b/],
+    ["Flow Designer", /\b(?:flow designer|subflows?|flow triggers?)\b/],
+    ["Service Portal", /\b(?:service portal|portal widgets?|widget editor)\b/],
+  ];
+
+  function topicOf(q) {
+    if (TOPICS.some(([label]) => label === q.topic)) return q.topic;
+    const prompt = normKey(q);
+    const matches = TOPICS.filter(([, pattern]) => pattern.test(prompt));
+    if (matches.length === 0) return "Unclassified";
+    return matches.length === 1 ? matches[0][0] : "Mixed topics";
+  }
+
+  function renderTopicResults() {
+    const groups = new Map();
+    for (const id of S.order) {
+      const q = qById(id);
+      const topic = topicOf(q);
+      const row = groups.get(topic) || { topic, correct: 0, attempted: 0 };
+      const grade = gradeOne(q);
+      if (grade !== "skip") row.attempted++;
+      if (grade === "correct") row.correct++;
+      groups.set(topic, row);
+    }
+
+    const table = $("topicRows");
+    table.innerHTML = "";
+    const rows = [...groups.values()].sort((a, b) => {
+      if (!a.attempted || !b.attempted) return b.attempted - a.attempted || a.topic.localeCompare(b.topic);
+      return a.correct * b.attempted - b.correct * a.attempted || a.topic.localeCompare(b.topic);
+    });
+    for (const row of rows) {
+      const tr = el("tr");
+      const heading = el("th");
+      heading.setAttribute("scope", "row");
+      heading.textContent = row.topic;
+      tr.appendChild(heading);
+      const accuracy = row.attempted ? displayPercent((100 * row.correct) / row.attempted) + "%" : "—";
+      for (const value of [row.attempted, row.correct, accuracy]) {
+        const cell = el("td");
+        cell.textContent = String(value);
+        tr.appendChild(cell);
+      }
+      table.appendChild(tr);
+    }
+  }
+
   function showResults({ correct, wrong, skip, pct, passed }) {
     show("results");
     $("ring").style.setProperty("--p", pct);
@@ -729,6 +785,7 @@
     $("ring").style.background =
       `conic-gradient(${color} calc(var(--p)*1%), var(--bg-elev2) 0)`;
 
+    renderTopicResults();
     buildReview();
     $("verdict").focus();
   }

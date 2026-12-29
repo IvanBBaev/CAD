@@ -481,3 +481,53 @@ for (const [correct, graded, skipped, expected, passed] of [
     assert.ok(chart.includes("avg " + expected + "%"));
   });
 }
+
+const topicRows = (get) => get("topicRows").children.map((row) =>
+  row.children.map((cell) => cell.textContent));
+
+test("accuracy counts each attempted question once, omits skips and starts over on a retry", async () => {
+  const bank = [
+    { ...single, id: 1, text: "Compare client scripts." },
+    { ...multi, id: 2, text: "Which onLoad events matter? (Choose two.)" },
+    { ...single, id: 3, text: "When is g_form available?" },
+    { ...single, id: 4, text: "Name a business rule." },
+    { ...single, id: 5, text: "Which form designer?" },
+  ];
+  const order = [4, 3, 5, 2, 1];
+  const answers = { 1: ["A"], 2: ["C", "A"], 4: ["B"] };
+  const storage = new Map([["cad.session", JSON.stringify({ order, answers, mode: "exam" })]]);
+  const get = await boot(bank, storage);
+  get("resumeBtn").click();
+  get("finishBtn").click();
+  assert.deepEqual(topicRows(get), [
+    ["Client Scripts", "2", "1", "50%"],
+    ["Business Rules", "1", "1", "100%"],
+    ["Forms & Fields", "0", "0", "—"],
+  ]);
+  assert.equal(get("rSkipped").textContent, 2);
+  assert.equal(get("topicRows").children[0].children[0].scope, "row");
+  get("retryWrongBtn").click();
+  pick(get, "B");
+  get("finishBtn").click();
+  assert.deepEqual(topicRows(get), [["Client Scripts", "1", "1", "100%"]]);
+});
+
+test("topic estimates use the question alone and preserve explicit, mixed and unmatched cases", async () => {
+  const bank = [
+    { ...single, id: 1, text: "Compare Flow Designer and GlideRecord." },
+    { ...single, id: 2, text: "A business rule example.", topic: "Integrations" },
+    { ...single, id: 3, text: "Use the rest of the diagram.", options:
+      options.map((o) => ({ ...o, text: "Business rule " + o.letter })) },
+    { ...single, id: 4, text: "Name a REST API endpoint." },
+  ];
+  const get = await boot(bank, new Map([["cad.session", JSON.stringify({
+    order: [1, 2, 3, 4], mode: "exam", answers: { 1: ["A"], 2: ["B"], 3: ["B"], 4: ["A"] },
+  })]]));
+  get("resumeBtn").click();
+  get("finishBtn").click();
+  assert.deepEqual(topicRows(get), [
+    ["Mixed topics", "1", "0", "0%"],
+    ["Integrations", "2", "1", "50%"],
+    ["Unclassified", "1", "1", "100%"],
+  ]);
+});
