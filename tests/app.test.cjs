@@ -1301,3 +1301,106 @@ test("a perfect score offers no missed topic sets", async () => {
   assert.equal(get("focusSet").classList.contains("hidden"), true);
   assert.equal(get("focusChoices").children.length, 0);
 });
+
+async function pausedQuizFile(storage) {
+  const get = await boot([single, { ...single, id: 12 }], storage);
+  get("shuffleO").checked = get("showCounts").checked = true;
+  get("startBtn").click();
+  get("qOptions").children[1].click();
+  get("flagBtn").click();
+  get.advance(2250);
+  get("pauseBtn").click();
+  let url;
+  const link = get("quizDownload");
+  link.onclick = () => { url = link.href; };
+  get("quizExport").click();
+  assert.equal(link.href, undefined);
+  assert.match(get("quizExportStatus").textContent, /download requested/);
+  const text = decodeURIComponent(url.split(",")[1]);
+  assert.doesNotMatch(text, /attemptId|Pick the circle|Match each shape|Square|Circle|correct|stats/);
+  get("pauseHomeBtn").click();
+  return { get, backup: JSON.parse(text) };
+}
+
+async function importQuizFile(get, backup) {
+  const input = get("quizFile");
+  const text = JSON.stringify(backup);
+  input.files = [{ size: text.length, text: async () => text }];
+  await input.onchange();
+  assert.equal(input.disabled, false);
+  assert.equal(input.value, "");
+  return get("quizImportStatus").textContent;
+}
+
+test("a paused quiz file restores answers, order and flags under a fresh attempt id without grading", async () => {
+  const storage = new Map();
+  const { get, backup } = await pausedQuizFile(storage);
+  const before = JSON.parse(storage.get("cad.session"));
+  assert.ok(backup.quiz.shuffleMap[11]);
+  assert.equal(backup.quiz.fractionMs, 250);
+  backup.quiz.attemptId = before.attemptId;
+  backup.quiz.extra = "ignored";
+  assert.match(await importQuizFile(get, backup), /Quiz restored/);
+  const restored = JSON.parse(storage.get("cad.session"));
+  assert.notEqual(restored.attemptId, before.attemptId);
+  assert.equal(restored.extra, undefined);
+  assert.deepEqual(restored.flagged, [11]);
+  assert.equal(restored.elapsed, 2);
+  assert.deepEqual(restored.answers, before.answers);
+  assert.deepEqual(restored.shuffleMap, before.shuffleMap);
+  assert.equal(storage.has("cad.stats"), false);
+  get("resumeBtn").click();
+  const resumed = JSON.parse(storage.get("cad.session"));
+  assert.deepEqual(resumed.answers, before.answers);
+  assert.equal(resumed.fractionMs, 250);
+  assert.equal(storage.has("cad.stats"), false);
+});
+
+test("incompatible quiz files and stale confirmations cannot replace the saved attempt", async () => {
+  const storage = new Map();
+  const { get, backup } = await pausedQuizFile(storage);
+  const original = storage.get("cad.session");
+  const { quiz } = backup;
+  get.confirm = () => assert.fail("Invalid files must not prompt.");
+  for (const damaged of [
+    { ...backup, app: "Other" }, { ...backup, version: 2 },
+    { ...backup, quiz: { ...quiz, revisions: quiz.order.map(() => "0-0") } },
+    { ...backup, quiz: { ...quiz, idx: -1 } },
+    { ...backup, quiz: { ...quiz, fractionMs: 1000 } },
+    { ...backup, quiz: { ...quiz, flagged: [11, 11] } },
+    { ...backup, quiz: { ...quiz, answers: { 11: ["B", "B"] } } },
+    { ...backup, quiz: { ...quiz, answers: { 11: ["Z"] } } },
+    { ...backup, quiz: { ...quiz, shuffleMap: { 11: [0, 0] } } },
+  ]) {
+    assert.match(await importQuizFile(get, damaged), /valid CAD quiz file/);
+    assert.equal(storage.get("cad.session"), original);
+  }
+  const input = get("quizFile");
+  let read = false;
+  input.files = [{ size: 262145, text: async () => { read = true; return ""; } }];
+  await input.onchange();
+  assert.equal(read, false);
+  get.confirm = () => false;
+  assert.match(await importQuizFile(get, backup), /cancelled/);
+  assert.equal(storage.get("cad.session"), original);
+  get.confirm = () => { storage.set("cad.session", "newer"); return true; };
+  assert.match(await importQuizFile(get, backup), /changed/);
+  assert.equal(storage.get("cad.session"), "newer");
+});
+
+test("a slow quiz import cannot replace an attempt started while the file is opening", async () => {
+  const storage = new Map();
+  const { get, backup } = await pausedQuizFile(storage);
+  let release;
+  const input = get("quizFile");
+  const text = JSON.stringify(backup);
+  input.files = [{ size: text.length, text: () => new Promise((resolve) => { release = resolve; }) }];
+  const reading = input.onchange();
+  get("startBtn").click();
+  const latest = storage.get("cad.session");
+  get.confirm = () => assert.fail("Do not prompt over an active quiz.");
+  release(text);
+  await reading;
+  assert.equal(storage.get("cad.session"), latest);
+  assert.match(get("quizImportStatus").textContent, /changed/);
+});
