@@ -248,6 +248,14 @@ MIT (educational use)
 
 **Note:** This content is exam preparation material from SecExams. See individual questions for accuracy; use for study purposes.
 
+## Navigate the review
+
+Choose **Jump to answer** and **Show answer** to go straight to an incorrect,
+skipped or flagged question. Each entry shows its position in that attempt
+and its original question ID. From **Review answers**, press **Down** to
+focus the first answer. **Up** and **Down** move between answers, **Home**
+and **End** jump to the ends, and **Escape** returns to the question picker.
+
 ## Review flagged questions
 
 Flag questions during a quiz to revisit them after grading. Incorrect and

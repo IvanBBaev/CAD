@@ -277,6 +277,14 @@
           <tbody id="topicRows"></tbody>
         </table>
       </section>
+      <div id="reviewJump" class="card hidden">
+        <div class="check-row shortcut-choice">
+          <label for="reviewTarget">Jump to answer</label>
+          <select id="reviewTarget" aria-describedby="reviewKeys"></select>
+          <button type="button" class="btn-ghost" id="reviewJumpBtn">Show answer</button>
+        </div>
+        <p id="reviewKeys" class="muted">On an answer, use ↑ or ↓ to move, Home or End to jump, and Escape to return to the list of questions.</p>
+      </div>
       <section id="reviewList" tabindex="-1" aria-label="Answer review"></section>
     </section>
   </main>

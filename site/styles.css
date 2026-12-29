@@ -292,6 +292,11 @@ a { color: var(--blue); }
 .verdict { font-size: 18px; font-weight: 800; margin: 4px 0 2px; }
 .review-item { border-top: 1px solid var(--border); padding: 14px 0; }
 .review-item:first-child { border-top: none; }
+#reviewList, #reviewTarget, .review-item, #verdict { scroll-margin-block-start: 6rem; }
+#reviewTarget { min-width: 0; }
+#reviewList:focus-visible, #reviewJump :focus-visible, .review-item:focus-visible, #verdict:focus-visible {
+  outline: 3px solid var(--text); outline-offset: 3px;
+}
 .review-q { font-weight: 600; margin-bottom: 6px; }
 .review-line { font-size: 13.5px; margin: 2px 0; }
 .tag-ok { color: var(--green); font-weight: 700; }
