@@ -1202,6 +1202,7 @@
   const gridViews = {
     all: $("gridAllBtn"),
     unfinished: $("gridOpenBtn"),
+    mismatch: $("gridCountBtn"),
     flagged: $("gridFlaggedBtn"),
   };
   let gridView = "all";
@@ -1226,10 +1227,15 @@
   };
   $("finishBtn").onclick = () => finish();
 
+  function needsAttention(id) {
+    const state = answerState(S, id);
+    return gridView === "mismatch" ? state === "mismatch" : state !== "answered";
+  }
+
   $("nextOpenBtn").onclick = () => {
     for (let step = 1; step <= S.order.length; step++) {
       const index = (S.idx + step) % S.order.length;
-      if (answerState(S, S.order[index]) !== "answered") {
+      if (needsAttention(S.order[index])) {
         go(index - S.idx);
         return;
       }
@@ -1277,15 +1283,19 @@
     const focused = g.children[focusIndex]?.dataset.question;
     let restore;
     g.innerHTML = "";
+    gridViews.mismatch.classList.toggle("hidden", !S.showCounts);
+    if (!S.showCounts && gridView === "mismatch") gridView = "all";
     for (const [view, button] of Object.entries(gridViews)) {
       button.setAttribute("aria-pressed", String(gridView === view));
     }
-    $("nextOpenBtn").disabled = S.order.every((id) => answerState(S, id) === "answered");
+    $("nextOpenBtn").textContent = gridView === "mismatch" ? "Next count to check" : "Next unfinished";
+    $("nextOpenBtn").disabled = !S.order.some(needsAttention);
     $("countLegend").classList.toggle("hidden", !S.showCounts);
     S.order.forEach((id, i) => {
       if (gridView === "flagged" && !S.flagged.has(id)) return;
       const state = answerState(S, id);
       if (gridView === "unfinished" && state === "answered") return;
+      if (gridView === "mismatch" && state !== "mismatch") return;
       const c = el("button", "gcell", String(i + 1));
       c.dataset.question = String(id);
       c.tabIndex = -1;
