@@ -32,6 +32,7 @@ function element() {
     set innerHTML(value) { this.html = value; this.children = []; },
     get innerHTML() { return this.html ?? ""; },
     appendChild(value) { this.children.push(value); },
+    contains(node) { return this === node || this.children.includes(node); },
     addEventListener(name, callback) { this["on" + name] = callback; },
     setAttribute(name, value) { this[name] = value; },
     scrollIntoView() {},
@@ -41,13 +42,29 @@ function element() {
 
 async function boot(bank, storage = new Map(), random = () => 0) {
   const nodes = new Map();
+  function createElement(tag) {
+    const node = element();
+    node.tagName = tag.toUpperCase();
+    node.focus = () => { document.activeElement = node; };
+    node.closest = () => ["BUTTON", "A", "SUMMARY"].includes(node.tagName) ? node : null;
+    return node;
+  }
   function get(id) {
-    if (!nodes.has(id)) nodes.set(id, element());
+    if (!nodes.has(id)) nodes.set(id, createElement(/Btn$|^gridToggle$|^homeBrand$/.test(id) ? "button" : "div"));
     return nodes.get(id);
   }
   get("incSingle").checked = get("incMulti").checked = true;
   get("gridPanel").classList.add("hidden");
-  const document = { ...element(), documentElement: element(), createElement: element, getElementById: get };
+  const document = { ...element(), documentElement: element(), createElement, getElementById: get };
+  get.active = () => document.activeElement;
+  get.press = (key, extra = {}) => {
+    let prevented = false;
+    const target = document.activeElement ?? get("body");
+    document.onkeydown({ key, target, preventDefault() { prevented = true; }, ...extra });
+    // Model the browser's native activation only when the app left the key alone.
+    if (!prevented && key === "Enter" && target.tagName === "BUTTON") target.click();
+    return prevented;
+  };
   const localStorage = {
     getItem: (key) => storage.get(key) ?? null,
     setItem: (key, value) => storage.set(key, value),
@@ -255,4 +272,89 @@ test("filter before deduplication and ignore missing IDs and malformed counts", 
   const stats = JSON.parse(storage.get("cad.stats"));
   assert.equal(stats.attempts, 7);
   assert.deepEqual(stats.missed, { 44: 2 });
+});
+
+function chooseExam(get) {
+  const button = element();
+  button.dataset.mode = "exam";
+  get("modeSeg").onclick({ target: { closest: () => button } });
+  get("startBtn").focus();
+  assert.equal(get.press("Enter"), false);
+  assert.equal(get.active(), get("qText"));
+}
+
+test("keyboard exam keeps native controls usable from answer selection to review", async () => {
+  const get = await boot([single, multi]);
+  chooseExam(get);
+  assert.equal(get.press("f"), true);
+  assert.equal(get("flagBtn")["aria-pressed"], "true");
+  get("qOptions").children[1].focus();
+  assert.equal(get.press("Enter"), false);
+  assert.deepEqual(letters(get, true), ["B"]);
+  assert.equal(get.active(), get("qOptions").children[1]);
+  assert.equal(get.active()["aria-pressed"], "true");
+  get.press("ArrowRight");
+  assert.equal(get.active(), get("qText"));
+  get.press("a");
+  get.press("d");
+  get.press("d", { repeat: true });
+  assert.deepEqual(letters(get, true), ["A", "D"]);
+  get("gridToggle").focus();
+  get.press("Enter");
+  assert.equal(get("gridToggle")["aria-expanded"], "true");
+  assert.equal(get("grid").children[0]["aria-label"], "Question 1, answered, flagged");
+  assert.equal(get("grid").children[1]["aria-current"], "step");
+  get("grid").children[0].focus();
+  get.press("Enter");
+  assert.equal(get.active(), get("qText"));
+  assert.deepEqual(letters(get, true), ["B"]);
+  get.press("Enter");
+  assert.deepEqual(letters(get, true), ["A", "D"]);
+  get("finishBtn").focus();
+  get.press("Enter");
+  assert.equal(get("scorePct").textContent, "50%");
+  assert.equal(get.active(), get("verdict"));
+  get("reviewBtn").focus();
+  get.press("Enter");
+  assert.equal(get.active(), get("reviewList"));
+  const miss = get("reviewList").children[0].children[1];
+  assert.match(miss.children[0].innerHTML, /Pick two shapes/);
+  assert.match(miss.children[1].innerHTML, /A\).*C\)/);
+  assert.match(miss.children[2].innerHTML, /A\).*D\)/);
+  get("newBtn").focus();
+  get.press("Enter");
+  assert.equal(get.active(), get("startBtn"));
+});
+
+test("F can be an answer and Shift+F still flags without dropping selection or focus", async () => {
+  const more = [...options, { letter: "E", text: "Other" }, { letter: "F", text: "None" }];
+  const get = await boot([{ ...multi, options: more }]);
+  chooseExam(get);
+  for (const modifier of ["ctrlKey", "metaKey", "altKey", "isComposing", "defaultPrevented"]) {
+    assert.equal(get.press("f", { [modifier]: true }), false);
+  }
+  assert.deepEqual(letters(get, true), []);
+  get("qOptions").children[5].focus();
+  get.press("f");
+  assert.equal(get("flagBtn")["aria-pressed"], "false");
+  get.press("F", { shiftKey: true });
+  assert.equal(get("flagBtn")["aria-pressed"], "true");
+  assert.deepEqual(letters(get, true), ["F"]);
+  assert.equal(get.active(), get("qOptions").children[5]);
+  get.press("f");
+  assert.deepEqual(letters(get, true), []);
+  assert.equal(get.active()["aria-pressed"], "false");
+});
+
+test("Enter on Check answer reveals practice feedback without finishing", async () => {
+  const get = await boot([multi]);
+  get("startBtn").click();
+  get.press("a");
+  get.press("c");
+  get("feedback").children[0].focus();
+  get.press("Enter");
+  assert.equal(get.active(), get("feedback"));
+  assert.match(get("feedback").innerHTML, /Correct!/);
+  get.press("Enter");
+  assert.equal(get("scorePct").textContent, "100%");
 });

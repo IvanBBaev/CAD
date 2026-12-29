@@ -385,6 +385,16 @@
   }
 
   // ---------- render question ----------
+  function renderBadges(q) {
+    const badges = $("qBadges");
+    badges.innerHTML = "";
+    badges.appendChild(el("span", "badge", `#${q.id}`));
+    const typeLabel = { single: "Single choice", multi: "Multiple answers" }[q.type];
+    badges.appendChild(el("span", `badge ${q.type}`, typeLabel));
+    if (S.flagged.has(q.id)) badges.appendChild(el("span", "badge flag", "⚑ Flagged"));
+    $("flagBtn").setAttribute("aria-pressed", S.flagged.has(q.id) ? "true" : "false");
+  }
+
   function renderQuestion() {
     const q = curQ();
     const total = S.order.length;
@@ -394,13 +404,7 @@
     $("answeredLabel").textContent = `${answered} answered`;
     $("progBar").style.width = `${((S.idx + 1) / total) * 100}%`;
 
-    // badges
-    const badges = $("qBadges");
-    badges.innerHTML = "";
-    badges.appendChild(el("span", "badge", `#${q.id}`));
-    const typeLabel = { single: "Single choice", multi: "Multiple answers" }[q.type];
-    badges.appendChild(el("span", `badge ${q.type}`, typeLabel));
-    if (S.flagged.has(q.id)) badges.appendChild(el("span", "badge flag", "⚑ Flagged"));
+    renderBadges(q);
 
     $("qText").innerHTML = escapeHtml(displayText(q));
     renderImage(q);
@@ -408,14 +412,12 @@
     renderOptions(q);
     renderFeedback(q);
 
-    // flag button
-    $("flagBtn").setAttribute("aria-pressed", S.flagged.has(q.id) ? "true" : "false");
-
     // nav button labels
     $("prevBtn").disabled = S.idx === 0;
     $("nextBtn").textContent = S.idx === total - 1 ? "Finish ✓" : "Next →";
 
     if (!$("gridPanel").classList.contains("hidden")) renderGrid();
+    $("qText").focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -439,6 +441,7 @@
       const btn = el("button", "opt");
       btn.dataset.letter = o.letter;
       const isSel = sel.includes(o.letter);
+      btn.setAttribute("aria-pressed", String(isSel));
       const isCorrect = q.correct.includes(o.letter);
 
       if (reveal) {
@@ -463,6 +466,7 @@
 
   function selectOption(q, letter) {
     if (S.mode === "practice" && S.revealed.has(q.id)) return; // locked after reveal
+    const focusOption = $("qOptions").contains(document.activeElement);
     let sel = S.answers[q.id] ? S.answers[q.id].slice() : [];
 
     if (q.type === "multi") {
@@ -483,7 +487,14 @@
         renderOptions(q);
       }
     }
+    if (focusOption) {
+      // Selecting recreates the buttons, including the focused one.
+      const option = [...$("qOptions").children].find((button) => button.dataset.letter === letter);
+      if (option && !option.disabled) option.focus({ preventScroll: true });
+      else $("feedback").focus();
+    }
     updateAnsweredLabel();
+    if (!$("gridPanel").classList.contains("hidden")) renderGrid();
     saveSession();
   }
 
@@ -504,7 +515,13 @@
         const label = S.showCounts ? `Check answer (${need} expected)` : "Check answer";
         const btn = el("button", "btn-primary", label);
         btn.style.width = "auto";
-        btn.onclick = () => { S.revealed.add(q.id); renderOptions(q); renderFeedback(q); saveSession(); };
+        btn.onclick = () => {
+          S.revealed.add(q.id);
+          renderOptions(q);
+          renderFeedback(q);
+          $("feedback").focus();
+          saveSession();
+        };
         fb.appendChild(btn);
       }
       return;
@@ -537,27 +554,37 @@
     const q = curQ();
     if (S.flagged.has(q.id)) S.flagged.delete(q.id);
     else S.flagged.add(q.id);
-    renderQuestion();
+    renderBadges(q);
+    if (!$("gridPanel").classList.contains("hidden")) renderGrid();
     saveSession();
   };
   $("gridToggle").onclick = () => {
     const p = $("gridPanel");
     p.classList.toggle("hidden");
-    if (!p.classList.contains("hidden")) { renderGrid(); p.scrollIntoView({ behavior: "smooth" }); }
+    const open = !p.classList.contains("hidden");
+    $("gridToggle").setAttribute("aria-expanded", String(open));
+    if (open) { renderGrid(); p.scrollIntoView({ behavior: "smooth" }); }
   };
   $("finishBtn").onclick = () => finish();
 
   function renderGrid() {
     const g = $("grid");
+    const focusIndex = [...g.children].indexOf(document.activeElement);
     g.innerHTML = "";
     S.order.forEach((id, i) => {
       const c = el("button", "gcell", String(i + 1));
       if (S.answers[id]) c.classList.add("answered");
       if (S.flagged.has(id)) c.classList.add("flagged");
-      if (i === S.idx) c.classList.add("current");
+      const status = S.answers[id] ? "answered" : "unanswered";
+      c.setAttribute("aria-label", `Question ${i + 1}, ${status}${S.flagged.has(id) ? ", flagged" : ""}`);
+      if (i === S.idx) {
+        c.classList.add("current");
+        c.setAttribute("aria-current", "step");
+      }
       c.onclick = () => go(i - S.idx);
       g.appendChild(c);
     });
+    if (focusIndex >= 0) g.children[focusIndex]?.focus({ preventScroll: true });
   }
 
   // ---------- finish & score ----------
@@ -627,6 +654,7 @@
       `conic-gradient(${color} calc(var(--p)*1%), var(--bg-elev2) 0)`;
 
     buildReview();
+    $("verdict").focus();
   }
 
   function buildReview() {
@@ -684,8 +712,11 @@
     };
     show("quiz"); startTimer(); renderQuestion(); saveSession();
   };
-  $("reviewBtn").onclick = () => $("reviewList").scrollIntoView({ behavior: "smooth" });
-  $("newBtn").onclick = () => { clearSession(); refreshStartStats(); show("start"); };
+  $("reviewBtn").onclick = () => {
+    $("reviewList").focus({ preventScroll: true });
+    $("reviewList").scrollIntoView({ behavior: "smooth" });
+  };
+  $("newBtn").onclick = () => { clearSession(); refreshStartStats(); show("start"); $("startBtn").focus(); };
 
   // Keep the top question count in sync with the type + dedupe filters.
   ["dedupe", "incSingle", "incMulti", "missedOnly"].forEach((id) =>
@@ -702,24 +733,27 @@
   $("homeBrand").onclick = () => {
     if (S && !S.finished && Object.keys(S.answers).length) saveSession();
     stopTimer(); refreshStartStats(); show("start");
+    ($("resumeRow").classList.contains("hidden") ? $("startBtn") : $("resumeBtn")).focus();
   };
 
   // ---------- keyboard ----------
   document.addEventListener("keydown", (e) => {
-    if ($("screen-quiz").classList.contains("hidden")) return;
-    if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+    if (!S || S.finished || $("screen-quiz").classList.contains("hidden")) return;
+    if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+    const target = e.target;
+    if (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+    if (e.key === "Enter" && target.closest?.("button, a[href], summary")) return;
     const q = curQ();
     const k = e.key.toUpperCase();
-    if (/^[A-J]$/.test(k)) {
-      const opt = q.options.find((o) => o.letter === k);
-      if (opt) { selectOption(q, k); e.preventDefault(); }
-    } else if (e.key === "ArrowRight" || e.key === "Enter") {
-      $("nextBtn").click(); e.preventDefault();
-    } else if (e.key === "ArrowLeft") {
-      go(-1); e.preventDefault();
-    } else if (k === "F") {
-      $("flagBtn").click(); e.preventDefault();
-    }
+    const option = /^[A-J]$/.test(k) && q.options.some((o) => o.letter === k);
+    let action;
+    if (k === "F" && (e.shiftKey || !option)) action = () => $("flagBtn").click();
+    else if (option) action = () => selectOption(q, k);
+    else if (e.key === "ArrowRight" || e.key === "Enter") action = () => $("nextBtn").click();
+    else if (e.key === "ArrowLeft") action = () => go(-1);
+    else return;
+    e.preventDefault();
+    if (!e.repeat) action();
   });
 
   // ---------- screen switch ----------

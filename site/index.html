@@ -10,10 +10,10 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand" id="homeBrand" title="Home">
+    <button type="button" class="brand" id="homeBrand" title="Home">
       <span class="logo">?</span>
-      <span>CSA Practice <small>· ServiceNow</small></span>
-    </div>
+      <span>CAD Practice <small>· ServiceNow</small></span>
+    </button>
     <div class="spacer"></div>
     <a class="support-link" href="https://ko-fi.com/ivanbbaev" target="_blank" rel="noopener noreferrer" title="Support on Ko-fi">&#9749; <span>Support</span></a>
     <a class="support-link" href="https://donatr.ee/ivanbbaev/" target="_blank" rel="noopener noreferrer" title="Donate via Donatree">&#128154; <span>Donate</span></a>
@@ -29,7 +29,7 @@
       <div class="about">
         <p><strong>About:</strong> This is a practice exam for the ServiceNow Certified Application Developer (CAD) certification. The questions are sourced from SecExams and cover core application development topics including forms, business rules, client scripts, server scripts, updates sets, integrations, and more.</p>
         <p><strong>How to use:</strong> Choose your preferred mode (Practice for instant feedback or Exam for a timed score), select the number of questions, and start. Shuffle options to mix up answer choices, and use the flag feature to mark questions for later review.</p>
-        <p><strong>Tips:</strong> Multi-answer questions require all correct answers to be marked. Use keyboard shortcuts (A–J to select, → to next, F to flag) for faster navigation. Your progress is saved automatically to localStorage.</p>
+        <p><strong>Tips:</strong> Multi-answer questions require all correct answers to be marked. Use keyboard shortcuts (A–J to select, → for next, Shift+F to flag) for faster navigation. Your progress is saved automatically to localStorage.</p>
       </div>
 
       <div class="stat-row">
@@ -82,7 +82,7 @@
       <div id="resumeRow" class="row-actions hidden">
         <button type="button" class="btn-ghost" id="resumeBtn" style="flex:1">↩ Resume previous session</button>
       </div>
-      <p class="kbd-hint">Shortcuts in quiz: <span class="kbd">A–J</span> select · <span class="kbd">→</span>/<span class="kbd">Enter</span> next · <span class="kbd">←</span> back · <span class="kbd">F</span> flag</p>
+      <p class="kbd-hint">Shortcuts in quiz: <span class="kbd">A–J</span> select · <span class="kbd">→</span>/<span class="kbd">Enter</span> next · <span class="kbd">←</span> back · <span class="kbd">Shift+F</span> flag</p>
     </section>
 
     <!-- ========== QUIZ SCREEN ========== -->
@@ -97,17 +97,17 @@
 
       <div class="card qcard">
         <div class="badges" id="qBadges"></div>
-        <p class="qtext" id="qText"></p>
+        <p class="qtext" id="qText" tabindex="-1" aria-describedby="progLabel"></p>
         <figure class="qimage hidden" id="qImage"></figure>
         <div class="options" id="qOptions"></div>
-        <div id="feedback" class="feedback hidden"></div>
+        <div id="feedback" class="feedback hidden" tabindex="-1"></div>
       </div>
 
       <div class="controls">
         <button type="button" class="btn-ghost" id="prevBtn">← Prev</button>
-        <button type="button" class="btn-ghost flag" id="flagBtn" aria-pressed="false">⚑ Flag</button>
+        <button type="button" class="btn-ghost flag" id="flagBtn" aria-pressed="false" aria-keyshortcuts="Shift+F">⚑ Flag</button>
         <div class="spacer"></div>
-        <button type="button" class="btn-ghost" id="gridToggle">▦ Overview</button>
+        <button type="button" class="btn-ghost" id="gridToggle" aria-expanded="false" aria-controls="gridPanel">▦ Overview</button>
         <button type="button" class="btn-primary" id="nextBtn" style="width:auto">Next →</button>
       </div>
 
@@ -131,7 +131,7 @@
         <div class="score-ring">
           <div class="ring" id="ring"><div class="inner"><div><div class="pct" id="scorePct">0%</div><div class="pl">Score</div></div></div></div>
           <div class="result-stats">
-            <div class="verdict" id="verdict"></div>
+            <div class="verdict" id="verdict" tabindex="-1" aria-describedby="scorePct"></div>
             <div style="width:100%"></div>
             <div class="stat"><div class="n tag-ok" id="rCorrect">0</div><div class="l">Correct</div></div>
             <div class="stat"><div class="n tag-no" id="rWrong">0</div><div class="l">Wrong</div></div>
@@ -146,7 +146,7 @@
         </div>
       </div>
 
-      <div id="reviewList"></div>
+      <section id="reviewList" tabindex="-1" aria-label="Answer review"></section>
     </section>
   </main>
 

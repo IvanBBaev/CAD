@@ -45,6 +45,8 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 button { font-family: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+#qText, #feedback, #reviewList, #verdict { scroll-margin-top: 5rem; }
 a { color: var(--blue); }
 
 /* ===== Top bar ===== */
@@ -58,6 +60,7 @@ a { color: var(--blue); }
 }
 :root[data-theme="light"] .topbar { background: rgba(255,255,255,0.85); }
 .topbar .brand {
+  font: inherit; border: 0; background: none; padding: 0; color: inherit;
   display: flex; align-items: center; gap: 10px;
   font-weight: 700; letter-spacing: .2px; cursor: pointer;
 }

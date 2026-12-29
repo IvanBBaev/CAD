@@ -12,7 +12,9 @@ Interactive ServiceNow CAD (Certified Application Developer) practice exam with 
   A correct answer removes it, while a skip leaves the count alone. Only completed attempts
   since this feature became available count. The browser stores question IDs and counts locally.
 - **Tracking**: Session resume, attempt history, score tracking via localStorage
-- **Keyboard shortcuts**: A–J select option, Arrow keys navigate, F to flag, etc.
+- **Keyboard shortcuts**: A–J select options. Left and Right navigate. Shift+F flags any
+  question. F alone also flags when there is no F option. Enter on a button activates it.
+  Otherwise Enter advances to the next question. Use Tab to reach Overview, Finish and Review.
 - **Dark/Light theme** toggle
 
 ## ℹ️ About
@@ -29,7 +31,7 @@ This is a practice exam for the **ServiceNow Certified Application Developer (CA
 - Flow Designer — Visual workflows, triggers, subflows
 - Service Portal — Widgets, configuration, theming
 
-**Study tips:** Practice mode gives instant feedback for learning. Exam mode simulates the real test with timed scoring. Multi-answer questions require *all* correct answers marked. Use keyboard shortcuts (A–J, →/←, F) for faster navigation.
+**Study tips:** Practice mode gives instant feedback for learning. Exam mode simulates the real test with timed scoring. Multi-answer questions require *all* correct answers marked. Use keyboard shortcuts (A–J, →/←, Shift+F) for faster navigation.
 
 ## 🚀 Getting Started
 
