@@ -237,6 +237,25 @@
     return values.slice(start);
   }
 
+  // Key the optional breakdown by lifetime attempt number. Clients that
+  // only append percentages must not move old counts to a newer result.
+  function readTallies(rows, history, attempts) {
+    const valid = {};
+    if (!rows || typeof rows !== "object" || Array.isArray(rows)) return valid;
+    history.forEach((pct, i) => {
+      const id = attempts - history.length + i + 1;
+      const row = rows[id];
+      if (!Array.isArray(row) || row.length !== 3 ||
+          !row.every((value) => Number.isSafeInteger(value) && value >= 0)) return;
+      const [correct, wrong, skipped] = row;
+      const graded = correct + wrong;
+      const total = graded + skipped;
+      if (!total || !Number.isSafeInteger(total * 100)) return;
+      if ((graded ? displayPercent(correct * 100 / graded) : 0) === pct) valid[id] = row;
+    });
+    return valid;
+  }
+
   const loadStats = () => {
     let saved;
     try { saved = JSON.parse(readSaved(LS.stats)); }
@@ -248,6 +267,8 @@
     const histAt = latestValid(saved.histAt, history.length, validTime);
     const retained = history.length === 30 ? saved.history.length : history.length;
     const clean = { attempts: Math.max(attempts, retained), history, histAt };
+    const tallies = readTallies(saved.tallies, history, clean.attempts);
+    if (Object.keys(tallies).length) clean.tallies = tallies;
     if (clean.attempts > history.length) {
       if (score(saved.best)) clean.best = saved.best;
       if (score(saved.worst)) clean.worst = saved.worst;
@@ -283,7 +304,14 @@
     const missed = recordedMisses({ missed: stats.missed });
     if (stats.missed !== undefined && (!stats.missed || typeof stats.missed !== "object" ||
         Array.isArray(stats.missed) || Object.keys(missed).length !== Object.keys(stats.missed).length)) return null;
-    return { attempts, best, worst, history, histAt, lastPct: history[history.length - 1], missed };
+    const clean = { attempts, best, worst, history, histAt, lastPct: history[history.length - 1], missed };
+    if (stats.tallies !== undefined) {
+      const rows = stats.tallies;
+      if (!rows || typeof rows !== "object" || Array.isArray(rows)) return null;
+      clean.tallies = readTallies(rows, history, attempts);
+      if (Object.keys(clean.tallies).length !== Object.keys(rows).length) return null;
+    }
+    return clean;
   }
 
   $("historyExport").onclick = () => {
@@ -664,7 +692,7 @@
     $("statBest").textContent = st.best != null ? st.best + "%" : "–";
     $("statWorst").textContent = st.worst != null ? st.worst + "%" : "–";
     $("statAttempts").textContent = st.attempts || 0;
-    renderHistory(st.history, st.histAt, st.attempts);
+    renderHistory(st.history, st.histAt, st.attempts, st.tallies);
     const sess = peekSession();
     if (sess) {
       const { answered, mismatch } = progress(sess);
@@ -683,7 +711,7 @@
   // reference and a linear-regression trend line so the evolution of the success
   // rate is visible at a glance. `times` (optional) holds the finish timestamp of
   // each attempt so the x-axis can show real dates instead of attempt numbers.
-  function renderHistory(history, times, attempts) {
+  function renderHistory(history, times, attempts, tallies) {
     const box = $("statHistory");
     if (!history || !history.length) { box.innerHTML = ""; box.classList.add("hidden"); return; }
     const data = history.slice(-30);
@@ -702,10 +730,18 @@
     const Y = (p) => padT + (1 - Math.max(0, Math.min(100, p)) / 100) * plotH;
     const band = (p) => (p >= PASS_MARK ? "ok" : p >= 55 ? "mid" : "low");
     const dateOf = (i) => dates[i] ?? `#${first + i + 1}`;
-    const rows = data.map((pct, i) =>
-      `<tr><th scope="row">${first + i + 1}</th><td>${dates[i] ?? "Not recorded"}</td>` +
-      `<td>${pct}%</td><td>${pct >= PASS_MARK ? "Met" : "Below"}</td></tr>`
-    ).join("");
+    const rows = data.map((pct, i) => {
+      const id = first + i + 1;
+      const counts = tallies?.[id];
+      const breakdown = counts
+        ? `${counts[0]} correct, ${counts[1]} wrong, ${counts[2]} skipped`
+        : "Not recorded";
+      const outcome = counts && counts[0] + counts[1] === 0
+        ? "None graded" : pct >= PASS_MARK ? "Met" : "Below";
+      return `<tr><th scope="row">${id}</th><td>${dates[i] ?? "Not recorded"}</td>` +
+        `<td>${pct}%</td><td>${outcome}</td>` +
+        (tallies ? `<td>${breakdown}</td>` : "") + "</tr>";
+    }).join("");
 
     // horizontal gridlines + y labels at 0 / 50 / 100
     const grid = [0, 50, 100]
@@ -755,7 +791,8 @@
       `<details id="scoreRows"${open ? " open" : ""}><summary>View scores as a table</summary>` +
       `<table><caption>Recent scores, oldest first</caption>` +
       `<thead><tr><th scope="col">Attempt</th><th scope="col">Date</th>` +
-      `<th scope="col">Score</th><th scope="col">${PASS_MARK}% target</th></tr></thead>` +
+      `<th scope="col">Score</th><th scope="col">${PASS_MARK}% target</th>` +
+      (tallies ? '<th scope="col">Answers</th>' : "") + "</tr></thead>" +
       `<tbody>${rows}</tbody></table></details>`;
     box.classList.remove("hidden");
   }
@@ -1254,6 +1291,8 @@
     st.best = Math.max(st.best || 0, pct);
     st.worst = st.worst == null ? pct : Math.min(st.worst, pct);
     st.history = [...(st.history || []), pct].slice(-30);
+    st.tallies = readTallies(st.tallies, st.history, st.attempts);
+    st.tallies[st.attempts] = [correct, wrong, skip];
     st.histAt = [...(st.histAt || []), Date.now()].slice(-30);
     st.lastPct = pct;
     // A second tab may have finished this quiz, even while the dialog was open.
