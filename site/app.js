@@ -43,10 +43,48 @@
     return `${m}:${String(s).padStart(2, "0")}`;
   };
   const sameSet = (a, b) =>
-    a.length === b.length && a.every((x) => b.includes(x));
+    a.length === b.length && b.every((x) => a.includes(x));
 
-  // Trailing "(Choose two.)" style hint on multi-answer questions.
-  const HINT_RE = /\s*\(\s*choose[^)]*\)\s*$/i;
+  // The key must agree with the printed selection count, even when the hint is hidden.
+  const HINT_RE = /\s*\(\s*choose\b([^)]*)\)\s*$/i;
+  const COUNTS = "one two three four five six seven eight nine ten".split(" ");
+
+  function validateBank(questions) {
+    if (!Array.isArray(questions) || !questions.length) {
+      throw new Error("The question bank is empty or invalid.");
+    }
+    const ids = new Set();
+    for (const q of questions) {
+      if (!Number.isSafeInteger(q?.id) || q.id < 1 || ids.has(q.id)) {
+        throw new Error("Question IDs must be unique positive integers.");
+      }
+      ids.add(q.id);
+      if (typeof q.text !== "string" || !q.text.trim() || !Array.isArray(q.options) || q.options.length < 2) {
+        throw new Error(`Question #${q.id} needs a stem and at least two options.`);
+      }
+      const letters = new Set();
+      for (const option of q.options) {
+        if (typeof option?.letter !== "string" || !/^[A-J]$/.test(option.letter) || letters.has(option.letter)
+            || typeof option.text !== "string" || !option.text.trim()) {
+          throw new Error(`Question #${q.id} has an invalid or repeated option.`);
+        }
+        letters.add(option.letter);
+      }
+      if (!Array.isArray(q.correct) || q.correct.some((key) => !letters.has(key))
+          || new Set(q.correct).size !== q.correct.length) {
+        throw new Error(`Question #${q.id} has an invalid answer key.`);
+      }
+      const hint = q.text.match(HINT_RE);
+      const token = hint?.[1].trim().toLowerCase().replace(/\.$/, "").trim();
+      const expected = /^(?:[1-9]|10)$/.test(token) ? Number(token) : COUNTS.indexOf(token) + 1;
+      const count = q.correct.length;
+      const valid = q.type === "single" ? count === 1 : q.type === "multi" && count >= 2;
+      if (!valid || (hint && count !== expected)) {
+        throw new Error(`Question #${q.id} has an inconsistent selection count.`);
+      }
+    }
+    return questions;
+  }
 
   // Question text as shown to the user: the answer-count hint is hidden unless
   // the current session opted in via the "Show number of correct answers" box.
@@ -639,7 +677,7 @@
   applyTheme(localStorage.getItem(LS.theme) || "dark");
   fetch("questions.json")
     .then((r) => r.json())
-    .then((data) => { BANK = data; refreshStartStats(); })
+    .then((data) => { BANK = validateBank(data); refreshStartStats(); })
     .catch((err) => {
       $("screen-start").innerHTML =
         `<div class="card"><h2>Could not load questions</h2><p class="muted">Serve this folder over HTTP (e.g. <span class="kbd">python3 -m http.server</span>) rather than opening the file directly.<br><br>${escapeHtml(err.message)}</p></div>`;

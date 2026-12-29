@@ -73,7 +73,19 @@ All questions are stored in `site/questions.json`:
 }
 ```
 
-Multi-answer questions have `"correct": ["A", "D"]` etc.
+Each answer key contains distinct letters from the question's options. A single-answer question has one key.
+For multiple answers, the PDF's trailing selection instruction, such as `(Choose two.)` or `(Choose 4.)`,
+sets the required number of letters. The builder checks every question before replacing `site/questions.json`.
+Hiding the count during practice does not change scoring. A correct answer includes every required letter and no others.
+
+### Offline tests
+
+The tests use synthetic questions and in-memory sessions. They require Python 3 and Node.js only.
+
+```sh
+python3 -m unittest discover -s tests
+node --test --test-concurrency=1 tests/app.test.cjs
+```
 
 ## 🔧 Tech Stack
 
