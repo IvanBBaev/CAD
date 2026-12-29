@@ -3249,7 +3249,14 @@ test("topic history leads into the same filtered quiz without starting or replac
   assert.equal(choose["aria-label"], "Study Client Scripts");
   assert.equal(retired.children[0].textContent, "Business Rules");
   assert.equal(retired.children[0].children.length, 0);
+  choose.focus();
+  get.onstorage({ key: "cad.session" });
+  const refreshed = get("recentTopicRows").children[0].children[0].children[0];
+  assert.notEqual(refreshed, choose);
+  assert.equal(get.active(), refreshed);
   choose.click();
+  assert.equal(get.active(), refreshed);
+  refreshed.click();
   const topic = get("studyTopic");
   assert.equal(topic.value, "Client Scripts");
   assert.equal(get.active(), topic);
@@ -3260,6 +3267,11 @@ test("topic history leads into the same filtered quiz without starting or replac
   topic.value = "";
   topic.onchange();
   choose.click();
+  assert.equal(topic.value, "");
+  get("recentTopicRows").children[0].children[0].children[0].focus();
+  storage.delete(historyKey);
+  get.onstorage({ key: historyKey });
+  assert.equal(get.active(), topic);
   assert.equal(topic.value, "");
 });
 

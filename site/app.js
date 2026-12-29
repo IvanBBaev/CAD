@@ -1757,10 +1757,13 @@
         groups.set(topic, row);
       }
     }
+    const focus = document.activeElement;
+    const activeTopic = focus?.classList?.contains("topic-shortcut") ? focus.textContent : null;
     $("recentTopics").hidden = !attempts.length;
     $("recentTopicCount").textContent = attempts.length === 1
       ? "1 quiz with topic counts" : `${attempts.length} quizzes with topic counts`;
-    renderTopicResults(groups, $("recentTopicRows"), new Set(bankTopics.values()));
+    const current = renderTopicResults(groups, $("recentTopicRows"), new Set(bankTopics.values()), activeTopic);
+    if (activeTopic) (current || $("studyTopic")).focus({ preventScroll: true });
   }
 
   function groupTopics() {
@@ -1778,7 +1781,8 @@
     return groups;
   }
 
-  function renderTopicResults(groups, table, availableTopics) {
+  function renderTopicResults(groups, table, availableTopics, activeTopic) {
+    let current;
     table.innerHTML = "";
     const rows = [...groups.values()].sort((a, b) => {
       if (!a.attempted || !b.attempted) return b.attempted - a.attempted || a.topic.localeCompare(b.topic);
@@ -1791,13 +1795,14 @@
       if (availableTopics?.has(row.topic)) {
         const choose = el("button", "topic-shortcut");
         choose.textContent = row.topic;
+        if (row.topic === activeTopic) current = choose;
         choose.setAttribute("aria-label", `Study ${row.topic}`);
         choose.onclick = () => {
           if (S || !table.contains(tr)) return;
           const topic = $("studyTopic");
           topic.value = row.topic;
-          refreshStartStats();
           topic.focus();
+          refreshStartStats();
         };
         heading.appendChild(choose);
       } else {
@@ -1812,6 +1817,7 @@
       }
       table.appendChild(tr);
     }
+    return current;
   }
 
   function showResults({ correct, wrong, skip, pct, passed, topics }) {
