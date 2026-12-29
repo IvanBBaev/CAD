@@ -2139,3 +2139,95 @@ test("topic history validates the matching raw grade before restoring and drops 
   next("finishBtn").click();
   assert.deepEqual(JSON.parse(storage.get(historyKey)).topicHistory, { 15: [row] });
 });
+
+test("a paused copy keeps its own time and answers without touching a saved attempt or adding scores", async () => {
+  const storage = new Map();
+  const { get, backup } = await pausedQuizFile(storage);
+  const original = storage.get("cad.session");
+  get("quizCopy").checked = true;
+  assert.match(await importQuizFile(get, backup), /Opened a copy/);
+  assert.equal(get("screen-paused").classList.contains("hidden"), false);
+  assert.equal(get("copyNotice").hidden, false);
+  assert.equal(get("pausedConflict").hidden, true);
+  assert.equal(storage.get("cad.session"), original);
+
+  // The file opens with no running timer. Changes in a different tab must survive.
+  get.advance(30000);
+  const newer = JSON.stringify({ ...JSON.parse(original), elapsed: 40 });
+  storage.set("cad.session", newer);
+  get("continueBtn").click();
+  get.tick(5750);
+  get("pauseBtn").click();
+  const link = get("quizDownload");
+  let url;
+  link.onclick = () => { url = link.href; };
+  get("quizExport").click();
+  const updated = JSON.parse(decodeURIComponent(url.split(",")[1]));
+  assert.deepEqual(updated.quiz.answers, backup.quiz.answers);
+  assert.deepEqual(updated.quiz.flagged, backup.quiz.flagged);
+  assert.equal(updated.quiz.elapsed, 8);
+  assert.equal(updated.quiz.copyOnly, undefined);
+  assert.equal(updated.quiz.attemptId, undefined);
+  assert.equal(get("sessionNotice").hidden, true);
+
+  get("continueBtn").click();
+  get("finishBtn").click();
+  assert.equal(get("screen-results").classList.contains("hidden"), false);
+  assert.equal(get("scoreNotice").hidden, true);
+  assert.equal(storage.has("cad.stats"), false);
+  assert.equal(storage.get("cad.session"), newer);
+  get.confirm = () => false;
+  get("retryFlaggedBtn").click();
+  assert.equal(get("screen-quiz").classList.contains("hidden"), false);
+  get.tick(6000);
+  get("pauseBtn").click();
+  get("pauseHomeBtn").click();
+  assert.equal(get("screen-paused").classList.contains("hidden"), false);
+  get.confirm = () => true;
+  get("pauseHomeBtn").click();
+  assert.equal(get("copyNotice").hidden, true);
+  assert.equal(storage.get("cad.session"), newer);
+  assert.equal(storage.has("cad.stats"), false);
+  get("resumeBtn").click();
+  assert.equal(JSON.parse(storage.get("cad.session")).elapsed, 40);
+  assert.equal(get("copyNotice").hidden, true);
+});
+
+test("blocked storage permits a file copy and still rejects mismatched question revisions", async () => {
+  const storage = new Map();
+  const { get, backup } = await pausedQuizFile(storage);
+  const before = [...storage];
+  storage.get = () => { throw new Error("blocked"); };
+  get("homeBrand").click();
+  assert.match(await importQuizFile(get, backup), /storage/);
+  get("quizCopy").checked = true;
+  const stale = JSON.parse(JSON.stringify(backup));
+  stale.quiz.revisions[0] = "outdated";
+  assert.match(await importQuizFile(get, stale), /valid/);
+  assert.equal(get("screen-start").classList.contains("hidden"), false);
+  assert.match(await importQuizFile(get, backup), /Opened a copy/);
+  get("continueBtn").click();
+  get("finishBtn").click();
+  assert.equal(get("screen-results").classList.contains("hidden"), false);
+  assert.deepEqual([...storage], before);
+});
+
+test("a slow file copy cannot displace the active quiz", async () => {
+  const storage = new Map();
+  const { get, backup } = await pausedQuizFile(storage);
+  let deliver;
+  get("quizCopy").checked = true;
+  const input = get("quizFile");
+  input.files = [{ size: 512, text: () => new Promise((resolve) => { deliver = resolve; }) }];
+  const reading = input.onchange();
+  assert.equal(get("quizCopy").disabled, true);
+  get("resumeBtn").click();
+  const active = storage.get("cad.session");
+  deliver(JSON.stringify(backup));
+  await reading;
+  assert.equal(get("quizCopy").disabled, false);
+  assert.equal(get("copyNotice").hidden, true);
+  assert.equal(get("screen-quiz").classList.contains("hidden"), false);
+  assert.match(get("quizImportStatus").textContent, /changed/);
+  assert.equal(storage.get("cad.session"), active);
+});
