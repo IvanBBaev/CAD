@@ -2081,3 +2081,61 @@ for (const changed of ["session", "stats"]) {
     assert.equal(storage.get(stats), changed === "stats" ? replacement : undefined);
   });
 }
+
+test("recent accuracy weights graded answers rather than averaging quiz percentages", async () => {
+  const bank = [1, 2, 3].map((id) => ({ ...single, id, text: "Client script " + id, topic: "Client Scripts" }));
+  const storage = new Map();
+  for (const answers of [{ 1: ["B"] }, { 1: ["A"], 2: ["A"], 3: ["A"] }, {}]) {
+    storage.set("cad.session", JSON.stringify({ order: [1, 2, 3], mode: "exam", answers }));
+    const attempt = await boot(bank, storage);
+    attempt("resumeBtn").click();
+    attempt("finishBtn").click();
+  }
+  const get = await boot(bank, storage);
+  assert.equal(get("recentTopics").hidden, false);
+  assert.equal(get("recentTopicCount").textContent, "2 quizzes with topic counts");
+  const rows = (home) => home("recentTopicRows").children.map((tr) =>
+    tr.children.map((cell) => cell.textContent));
+  assert.deepEqual(rows(get), [["Client Scripts", "4", "1", "25%"]]);
+  assert.equal(get("recentTopicRows").children[0].children[0].scope, "row");
+  const saved = storage.get(historyKey);
+  let link;
+  get("historyDownload").onclick = () => { link = get("historyDownload").href; };
+  get("historyExport").click();
+  const backup = decodeURIComponent(link.split(",")[1]);
+  assert.equal(backup.includes("Client script 1"), false);
+  const target = await boot(bank, new Map());
+  assert.match(await importHistory(target, backup), /History restored/);
+  assert.deepEqual(rows(target), rows(get));
+  assert.equal(storage.get(historyKey), saved);
+  storage.clear();
+  get.onstorage({ key: null });
+  assert.equal(get("recentTopics").hidden, true);
+  assert.deepEqual(rows(get), []);
+});
+
+test("topic history validates the matching raw grade before restoring and drops expired attempts", async () => {
+  const row = ["Client Scripts", 7, 10];
+  const stats = { ...scores, tallies: { 43: [7, 3, 1] }, topicHistory: { 43: [row] } };
+  const storage = new Map();
+  const get = await boot([single], storage);
+  const restore = (topicHistory) => importHistory(get,
+    JSON.stringify({ ...historyBackup, stats: { ...stats, topicHistory } }));
+  assert.match(await restore(stats.topicHistory), /History restored/);
+  const valid = storage.get(historyKey);
+  for (const bad of [null, [], { 42: [row] }, { 43: [] }, { 43: [["Client Scripts", 14, 20]] },
+    { 43: [["Unknown", 7, 10]] }, { 43: [["Client Scripts", 7, 9], ["Client Scripts", 0, 1]] },
+    { 43: [[...row, "unexpected"]] }, { 43: [["Client Scripts", 7.5, 10]] }]) {
+    assert.match(await restore(bad), /valid CAD history/);
+    assert.equal(storage.get(historyKey), valid);
+  }
+
+  storage.set(historyKey, JSON.stringify({
+    history: Array(30).fill(70), attempts: 43, tallies: { 14: [7, 3, 0], 15: [7, 3, 0] },
+    topicHistory: { 14: [row], 15: [row], 16: [row] },
+  }));
+  const next = await boot([single], storage);
+  next("startBtn").click();
+  next("finishBtn").click();
+  assert.deepEqual(JSON.parse(storage.get(historyKey)).topicHistory, { 15: [row] });
+});

@@ -310,6 +310,8 @@
       clean.worst = Math.min(clean.worst ?? 100, ...history);
       clean.lastPct = history.at(-1);
     }
+    const topics = readTopicHistory(saved.topicHistory, clean.tallies);
+    if (Object.keys(topics).length) clean.topicHistory = topics;
     clean.missed = recordedMisses(saved);
     return clean;
   };
@@ -356,6 +358,12 @@
       if (!rows || typeof rows !== "object" || Array.isArray(rows)) return null;
       clean.tallies = readTallies(rows, history, attempts);
       if (Object.keys(clean.tallies).length !== Object.keys(rows).length) return null;
+    }
+    if (stats.topicHistory !== undefined) {
+      const topics = stats.topicHistory;
+      if (!topics || typeof topics !== "object" || Array.isArray(topics)) return null;
+      clean.topicHistory = readTopicHistory(topics, clean.tallies);
+      if (Object.keys(clean.topicHistory).length !== Object.keys(topics).length) return null;
     }
     return clean;
   }
@@ -781,6 +789,7 @@
     $("statWorst").textContent = st.worst != null ? st.worst + "%" : "–";
     $("statAttempts").textContent = st.attempts || 0;
     renderHistory(st.history, st.histAt, st.attempts, st.tallies);
+    showRecentTopics(st.topicHistory);
     const sess = peekSession();
     if (sess) {
       const { answered, mismatch } = progress(sess);
@@ -1393,6 +1402,14 @@
     st.history = [...(st.history || []), pct].slice(-30);
     st.tallies = readTallies(st.tallies, st.history, st.attempts);
     st.tallies[st.attempts] = [correct, wrong, skip];
+    const topics = groupTopics();
+    const previous = readTopicHistory(st.topicHistory, st.tallies);
+    if (graded) {
+      previous[st.attempts] = [...topics.values()].filter((row) => row.attempted)
+        .map((row) => [row.topic, row.correct, row.attempted]);
+    }
+    if (Object.keys(previous).length) st.topicHistory = previous;
+    else delete st.topicHistory;
     st.histAt = [...(st.histAt || []), Date.now()].slice(-30);
     st.lastPct = pct;
     // A second tab may have finished this quiz, even while the dialog was open.
@@ -1406,7 +1423,7 @@
       saveStats(st);
     }
 
-    showResults({ correct, wrong, skip, pct, passed });
+    showResults({ correct, wrong, skip, pct, passed, topics });
   }
 
   // Match the study areas in the README using the stem alone. Options can
@@ -1431,7 +1448,50 @@
     return matches.length === 1 ? matches[0][0] : "Mixed topics";
   }
 
-  function renderTopicResults() {
+  // A topic row is useful only when its denominator agrees with the raw
+  // grade for the same attempt. Equal rounded percentages are insufficient.
+  function readTopicHistory(history, tallies) {
+    const valid = {};
+    if (!history || typeof history !== "object" || Array.isArray(history)) return valid;
+    const labels = new Set([...TOPICS.map(([name]) => name), "Unclassified", "Mixed topics"]);
+    for (const [id, [right, wrong]] of Object.entries(tallies || {})) {
+      const rows = history[id];
+      if (!Array.isArray(rows) || !rows.length || rows.length > labels.size) continue;
+      const used = new Set();
+      let correct = 0, attempted = 0;
+      const matches = rows.every((row) => {
+        if (!Array.isArray(row) || row.length !== 3) return false;
+        const [topic, hits, total] = row;
+        if (!labels.has(topic) || used.has(topic) || !Number.isSafeInteger(hits) ||
+            !Number.isSafeInteger(total) || total < 1 || hits < 0 || hits > total) return false;
+        used.add(topic);
+        correct += hits;
+        attempted += total;
+        return correct <= right && attempted <= right + wrong;
+      });
+      if (matches && correct === right && attempted === right + wrong) valid[id] = rows;
+    }
+    return valid;
+  }
+
+  function showRecentTopics(history) {
+    const attempts = Object.values(history || {});
+    const groups = new Map();
+    for (const rows of attempts) {
+      for (const [topic, correct, attempted] of rows) {
+        const row = groups.get(topic) || { topic, correct: 0, attempted: 0 };
+        row.correct += correct;
+        row.attempted += attempted;
+        groups.set(topic, row);
+      }
+    }
+    $("recentTopics").hidden = !attempts.length;
+    $("recentTopicCount").textContent = attempts.length === 1
+      ? "1 quiz with topic counts" : `${attempts.length} quizzes with topic counts`;
+    renderTopicResults(groups, $("recentTopicRows"));
+  }
+
+  function groupTopics() {
     const groups = new Map();
     for (const id of S.order) {
       const q = qById(id);
@@ -1443,7 +1503,10 @@
       groups.set(topic, row);
     }
 
-    const table = $("topicRows");
+    return groups;
+  }
+
+  function renderTopicResults(groups, table) {
     table.innerHTML = "";
     const rows = [...groups.values()].sort((a, b) => {
       if (!a.attempted || !b.attempted) return b.attempted - a.attempted || a.topic.localeCompare(b.topic);
@@ -1465,7 +1528,7 @@
     }
   }
 
-  function showResults({ correct, wrong, skip, pct, passed }) {
+  function showResults({ correct, wrong, skip, pct, passed, topics }) {
     show("results");
     $("ring").style.setProperty("--p", pct);
     $("scorePct").textContent = pct + "%";
@@ -1483,7 +1546,7 @@
     $("ring").style.background =
       `conic-gradient(${color} calc(var(--p)*1%), var(--bg-elev2) 0)`;
 
-    renderTopicResults();
+    renderTopicResults(topics, $("topicRows"));
     buildReview();
     $("verdict").focus();
   }

@@ -88,6 +88,14 @@ Only graded answers count towards the percentage. **None graded** means
 every question was skipped. History downloads include these counts when
 available. Older scores keep their original numbers and dates.
 
+## Recent accuracy by topic
+
+Open **Recent accuracy by topic** on the start screen to see combined topic
+counts from the 30 most recent scores. One correct answer in a short quiz
+and three errors in a longer quiz give 1 out of 4, or 25%. A skipped question
+adds nothing. Older scores without matching counts are left out. A history
+backup keeps these topic totals per attempt without including question text.
+
 ## Practice by topic
 
 Choose **Study topic** before starting to use one of the groups shown in

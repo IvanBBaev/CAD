@@ -55,6 +55,24 @@
       </div>
 
       <div class="history hidden" id="statHistory"></div>
+      <details class="history-backup topic-results" id="recentTopics" hidden>
+        <summary>Recent accuracy by topic</summary>
+        <p id="recentTopicNote">The last 30 scores include <span id="recentTopicCount"></span>.
+          Each graded question counts once, including retries. Skips are excluded.
+          Topics are estimated from question wording.</p>
+        <table aria-describedby="recentTopicNote">
+          <caption>Accuracy across recent quizzes</caption>
+          <thead>
+            <tr>
+              <th scope="col">Topic</th>
+              <th scope="col">Attempted</th>
+              <th scope="col">Correct</th>
+              <th scope="col">Accuracy</th>
+            </tr>
+          </thead>
+          <tbody id="recentTopicRows"></tbody>
+        </table>
+      </details>
       <details class="history-backup">
         <summary>Back up or restore scores</summary>
         <p>Save your last 30 scores and lifetime stats, including repeated misses. Restoring replaces
