@@ -199,19 +199,33 @@
   wireSeg("modeSeg", "mode");
   wireSeg("countSeg", "count");
 
-  // Questions available to start with, given the current type + dedupe filters.
-  function availableCount() {
+  // A correct answer retires a question. Skips do not change its practice history.
+  function recordedMisses(st) {
+    const counts = {};
+    for (const { id } of BANK) {
+      const n = st.missed?.[id];
+      if (n === 1 || n === 2) counts[id] = n;
+    }
+    return counts;
+  }
+
+  function availableQuestions(misses = recordedMisses(loadStats())) {
     const types = [];
     if ($("incSingle").checked) types.push("single");
     if ($("incMulti").checked) types.push("multi");
     let pool = BANK.filter((q) => types.includes(q.type));
-    if ($("dedupe").checked) pool = dedupeQuestions(pool);
-    return pool.length;
+    if ($("missedOnly").checked) pool = pool.filter((q) => misses[q.id] === 2);
+    return $("dedupe").checked ? dedupeQuestions(pool) : pool;
   }
 
   function refreshStartStats() {
     const st = loadStats();
-    const avail = availableCount();
+    const misses = recordedMisses(st);
+    const repeated = Object.values(misses).filter((n) => n === 2).length;
+    $("missedCount").textContent = repeated;
+    if (!repeated) $("missedOnly").checked = false;
+    $("missedOnly").disabled = !repeated;
+    const avail = availableQuestions(misses).length;
     $("statTotal").textContent = avail;
     $("qCount").textContent = avail;
     $("statBest").textContent = st.best != null ? st.best + "%" : "–";
@@ -299,13 +313,13 @@
 
   // ---------- build session ----------
   function buildOrder() {
-    const types = [];
-    if ($("incSingle").checked) types.push("single");
-    if ($("incMulti").checked) types.push("multi");
-    let pool = BANK.filter((q) => types.includes(q.type));
-    if (!pool.length) { toast("Select at least one question type"); return null; }
-
-    if ($("dedupe").checked) pool = dedupeQuestions(pool);
+    let pool = availableQuestions();
+    if (!pool.length) {
+      toast($("missedOnly").checked
+        ? "No repeated misses match these filters"
+        : "Select at least one question type");
+      return null;
+    }
 
     if ($("shuffleQ").checked) pool = shuffle(pool);
     if (settings.count !== "all") {
@@ -554,6 +568,7 @@
   }
 
   function finish() {
+    if (!S || S.finished) return;
     const unanswered = S.order.filter((id) => {
       const sel = S.answers[id];
       return !sel || !sel.length;
@@ -564,18 +579,23 @@
     S.finished = true;
     stopTimer();
 
+    const st = loadStats();
+    st.missed = recordedMisses(st);
     let correct = 0, wrong = 0, skip = 0;
     S.order.forEach((id) => {
       const r = gradeOne(qById(id));
-      if (r === "correct") correct++;
-      else if (r === "wrong") wrong++;
-      else skip++;
+      if (r === "correct") {
+        correct++;
+        delete st.missed[id];
+      } else if (r === "wrong") {
+        wrong++;
+        st.missed[id] = Math.min(2, (st.missed[id] || 0) + 1);
+      } else skip++;
     });
     const graded = correct + wrong;
     const pct = graded ? Math.round((correct / graded) * 100) : 0;
 
     // persist stats
-    const st = loadStats();
     st.attempts = (st.attempts || 0) + 1;
     st.best = Math.max(st.best || 0, pct);
     st.worst = st.worst == null ? pct : Math.min(st.worst, pct);
@@ -668,7 +688,7 @@
   $("newBtn").onclick = () => { clearSession(); refreshStartStats(); show("start"); };
 
   // Keep the top question count in sync with the type + dedupe filters.
-  ["dedupe", "incSingle", "incMulti"].forEach((id) =>
+  ["dedupe", "incSingle", "incMulti", "missedOnly"].forEach((id) =>
     $(id).addEventListener("change", refreshStartStats)
   );
 

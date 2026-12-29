@@ -174,3 +174,85 @@ test("a failed start keeps an older practice session resumable", async () => {
   assert.deepEqual(letters(get), ["A", "B", "C", "D"]);
   assert.match(get("feedback").innerHTML, /Correct!/);
 });
+
+test("repeated misses survive a reload, ignore skips and retire on a correct answer", async () => {
+  const storage = new Map();
+  const first = await boot([single, multi], storage);
+  first("startBtn").click();
+  pick(first, "A");
+  first("finishBtn").click();
+  first("finishBtn").click();
+  first("newBtn").click();
+  assert.equal(first("missedOnly").disabled, true);
+  assert.equal(first("statAttempts").textContent, 1);
+  assert.deepEqual(JSON.parse(storage.get("cad.stats")).missed, { 11: 1 });
+
+  const get = await boot([single, multi], storage);
+  get("startBtn").click();
+  pick(get, "C");
+  get("finishBtn").click();
+  get("newBtn").click();
+  assert.equal(get("missedCount").textContent, 1);
+  assert.equal(get("missedOnly").disabled, false);
+  get("missedOnly").checked = true;
+  get("missedOnly").onchange();
+  assert.equal(get("statTotal").textContent, 1);
+  get("startBtn").click();
+  assert.deepEqual(JSON.parse(storage.get("cad.session")).order, [11]);
+
+  get("finishBtn").click();
+  get("newBtn").click();
+  assert.equal(get("missedCount").textContent, 1);
+  get("startBtn").click();
+  pick(get, "B");
+  get("finishBtn").click();
+  get("newBtn").click();
+  assert.equal(get("missedOnly").disabled, true);
+  assert.equal(get("missedOnly").checked, false);
+  assert.equal(get("statTotal").textContent, 2);
+  assert.deepEqual(JSON.parse(storage.get("cad.stats")).missed, {});
+});
+
+test("a retry counts as a new attempt but an incomplete quiz does not", async () => {
+  const storage = new Map();
+  const get = await boot([multi], storage);
+  get("startBtn").click();
+  pick(get, "C");
+  get("homeBrand").click();
+  assert.equal(get("missedCount").textContent, 0);
+  assert.equal(storage.has("cad.stats"), false);
+  get("resumeBtn").click();
+  get("finishBtn").click();
+  get("retryWrongBtn").click();
+  pick(get, "B");
+  get("finishBtn").click();
+  get("newBtn").click();
+  assert.equal(get("missedCount").textContent, 1);
+  get("missedOnly").checked = true;
+  get("incMulti").checked = false;
+  get("incMulti").onchange();
+  assert.equal(get("statTotal").textContent, 0);
+  get("startBtn").click();
+  assert.equal(storage.has("cad.session"), false);
+  get("incMulti").checked = true;
+  get("startBtn").click();
+  assert.deepEqual(JSON.parse(storage.get("cad.session")).order, [23]);
+});
+
+test("filter before deduplication and ignore missing IDs and malformed counts", async () => {
+  const other = { ...single, id: 44 };
+  const old = { attempts: 6, missed: { 11: "2", 23: -4, 44: 2, 55: 2 } };
+  const storage = new Map([["cad.stats", JSON.stringify(old)]]);
+  const get = await boot([single, multi, other], storage);
+  get("dedupe").checked = get("missedOnly").checked = true;
+  get("dedupe").onchange();
+  assert.equal(get("missedCount").textContent, 1);
+  assert.equal(get("statTotal").textContent, 1);
+  get("startBtn").click();
+  assert.deepEqual(JSON.parse(storage.get("cad.session")).order, [44]);
+  pick(get, "C");
+  get("finishBtn").click();
+  const stats = JSON.parse(storage.get("cad.stats"));
+  assert.equal(stats.attempts, 7);
+  assert.deepEqual(stats.missed, { 44: 2 });
+});

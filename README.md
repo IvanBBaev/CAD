@@ -8,6 +8,9 @@ Interactive ServiceNow CAD (Certified Application Developer) practice exam with 
 - **Two modes**: Practice (instant feedback) and Exam (scored at end)
 - **Question types**: Single-answer (172) and multi-answer (47)
 - **Filtering**: Include/exclude question types, shuffle questions and options
+- **Repeated misses** become a practice set after two wrong answers to the same question.
+  A correct answer removes it, while a skip leaves the count alone. Only completed attempts
+  since this feature became available count. The browser stores question IDs and counts locally.
 - **Tracking**: Session resume, attempt history, score tracking via localStorage
 - **Keyboard shortcuts**: A–J select option, Arrow keys navigate, F to flag, etc.
 - **Dark/Light theme** toggle

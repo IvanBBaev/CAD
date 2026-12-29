@@ -70,6 +70,10 @@
         <label class="title">Options</label>
         <div class="check-row"><input type="checkbox" id="shuffleQ" checked /><label for="shuffleQ">Shuffle question order</label></div>
         <div class="check-row"><input type="checkbox" id="shuffleO" checked /><label for="shuffleO">Shuffle answer options</label></div>
+        <div class="check-row">
+          <input type="checkbox" id="missedOnly" disabled />
+          <label for="missedOnly">Missed twice since last correct answer (<span id="missedCount">0</span>)</label>
+        </div>
         <div class="check-row"><input type="checkbox" id="dedupe" /><label for="dedupe">Remove duplicate questions</label></div>
         <div class="check-row"><input type="checkbox" id="showCounts" /><label for="showCounts">Show number of correct answers (e.g. &ldquo;choose two&rdquo;)</label></div>
       </div>
