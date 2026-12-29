@@ -1929,3 +1929,56 @@ test("a topic with no matching types leaves the saved quiz untouched", async () 
   get("studyTopic").onchange();
   assert.equal(get("topicPool").textContent, "1 matching question");
 });
+
+test("retry cannot revive a quiz graded elsewhere when its old bytes are still present", async () => {
+  const storage = new Map();
+  const key = "cad.session";
+  const stats = "cad.stats";
+  const get = await boot([single], storage);
+  get("startBtn").click();
+  const original = storage.get(key);
+  const closedAttempt = JSON.parse(original).attemptId;
+  const set = storage.set.bind(storage);
+  storage.set = (name, value) => {
+    if (name === key) throw new Error("quota");
+    return set(name, value);
+  };
+  get("flagBtn").click();
+  assert.equal(get("storageNotice").hidden, false);
+  storage.set = set;
+  const grade = JSON.stringify({ attempts: 1, best: 100, closedAttempt });
+  storage.set(stats, grade);
+  get("storageRetryBtn").click();
+  assert.match(get("storageStatus").textContent, /changed elsewhere/);
+  assert.equal(get("sessionNotice").hidden, false);
+  assert.equal(storage.get(key), original);
+  get("finishBtn").click();
+  assert.equal(get("scoreNotice").hidden, false);
+  assert.equal(storage.get(key), original);
+  assert.equal(storage.get(stats), grade);
+});
+
+test("Finish checks a recovered history before clearing a quiz another tab already graded", async () => {
+  const storage = new Map();
+  const key = "cad.session";
+  const stats = "cad.stats";
+  const read = storage.get.bind(storage);
+  storage.get = (name) => {
+    if (name === stats) throw new Error("offline");
+    return read(name);
+  };
+  const get = await boot([single], storage);
+  get("startBtn").click();
+  const original = storage.get(key);
+  storage.get = read;
+  const closedAttempt = JSON.parse(original).attemptId;
+  const grade = JSON.stringify({ attempts: 4, best: 100, closedAttempt });
+  storage.set(stats, grade);
+  get("finishBtn").click();
+  assert.equal(get("scoreNotice").hidden, false);
+  assert.equal(storage.get(key), original);
+  get("storageRetryBtn").click();
+  assert.equal(storage.get(stats), grade);
+  get("newBtn").click();
+  assert.ok(get("resumeRow").classList.contains("hidden"));
+});
