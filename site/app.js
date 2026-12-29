@@ -234,6 +234,27 @@
     }
   };
 
+  // Timers and unload handlers from an older tab must not revive a finished
+  // quiz or erase answers that a different tab has since saved.
+  let savedQuiz;
+  function followQuiz(raw) {
+    savedQuiz = raw;
+    $("sessionNotice").hidden = true;
+  }
+  function canSaveQuiz() {
+    if (savedQuiz === undefined) return false;
+    if (readSaved(LS.session) === savedQuiz) return true;
+    savedQuiz = undefined;
+    $("sessionNotice").hidden = false;
+    return false;
+  }
+  function replaceQuiz() {
+    const raw = readSaved(LS.session);
+    if (peekSession(raw) && !confirm("Replace your saved quiz and start over?")) return false;
+    followQuiz(raw);
+    return true;
+  }
+
   const saveSession = () => {
     if (!S || S.finished) return;
     const slim = {
@@ -241,9 +262,14 @@
       flagged: [...S.flagged], revealed: [...S.revealed], idx: S.idx,
       elapsed: S.elapsed, shuffleMap: S.shuffleMap, showCounts: S.showCounts,
     };
-    writeSaved(LS.session, JSON.stringify(slim));
+    if (!canSaveQuiz()) return;
+    savedQuiz = JSON.stringify(slim);
+    writeSaved(LS.session, savedQuiz);
   };
-  const clearSession = () => writeSaved(LS.session, null);
+  const clearSession = () => {
+    if (canSaveQuiz()) writeSaved(LS.session, null);
+    savedQuiz = undefined;
+  };
   function canResume(saved) {
     if (!saved || !["practice", "exam"].includes(saved.mode)) return false;
     const { order, idx = 0, elapsed = 0, answers = {}, shuffleMap = {}, flagged = [], revealed = [] } = saved;
@@ -277,9 +303,9 @@
     return true;
   }
 
-  const peekSession = () => {
+  const peekSession = (raw = readSaved(LS.session)) => {
     try {
-      const saved = JSON.parse(readSaved(LS.session));
+      const saved = JSON.parse(raw);
       return canResume(saved) ? saved : null;
     } catch { return null; }
   };
@@ -461,7 +487,7 @@
       };
     } else {
       const built = buildOrder();
-      if (!built) return;
+      if (!built || !replaceQuiz()) return;
       S = {
         mode: settings.mode, order: built.order, answers: {},
         flagged: new Set(), idx: 0, elapsed: 0, shuffleMap: built.shuffleMap,
@@ -478,6 +504,7 @@
   function startTimer() {
     stopTimer();
     timerInt = setInterval(() => {
+      if (!S || S.finished) return;
       S.elapsed++;
       $("timer").textContent = fmtTime(S.elapsed);
       if (S.elapsed % 5 === 0) saveSession();
@@ -875,6 +902,7 @@
   $("retryWrongBtn").onclick = () => {
     const wrongs = S.order.filter((id) => gradeOne(qById(id)) === "wrong");
     if (!wrongs.length) { toast("No wrong answers to retry 🎉"); return; }
+    if (!replaceQuiz()) return;
     S = {
       mode: S.mode, order: shuffle(wrongs), answers: {}, flagged: new Set(),
       idx: 0, elapsed: 0, shuffleMap: {}, finished: false, revealed: new Set(),
@@ -886,7 +914,7 @@
     $("reviewList").focus({ preventScroll: true });
     $("reviewList").scrollIntoView({ behavior: "smooth" });
   };
-  $("newBtn").onclick = () => { clearSession(); refreshStartStats(); show("start"); $("startBtn").focus(); };
+  $("newBtn").onclick = () => { S = null; refreshStartStats(); show("start"); $("startBtn").focus(); };
 
   // Keep the top question count in sync with the type + dedupe filters.
   ["dedupe", "incSingle", "incMulti", "missedOnly"].forEach((id) =>
@@ -897,12 +925,18 @@
   // A new session replaces the old one only once buildOrder has succeeded.
   $("startBtn").onclick = () => startSession(null);
   $("resumeBtn").onclick = () => {
-    const sess = peekSession();
-    if (sess) startSession(sess);
+    const raw = readSaved(LS.session);
+    const sess = peekSession(raw);
+    if (!sess) return refreshStartStats();
+    followQuiz(raw);
+    startSession(sess);
   };
   $("homeBrand").onclick = () => {
-    if (S && !S.finished && Object.keys(S.answers).length) saveSession();
-    stopTimer(); refreshStartStats(); show("start");
+    saveSession();
+    stopTimer();
+    S = null;
+    refreshStartStats();
+    show("start");
     ($("resumeRow").classList.contains("hidden") ? $("startBtn") : $("resumeBtn")).focus();
   };
 
@@ -943,6 +977,13 @@
         `<div class="card"><h2>Could not load questions</h2><p class="muted">Serve this folder over HTTP (e.g. <span class="kbd">python3 -m http.server</span>) rather than opening the file directly.<br><br>${escapeHtml(err.message)}</p></div>`;
     });
 
-  // warn before accidental close mid-session
+  window.addEventListener("storage", (event) => {
+    if (!BANK.length || temporary.has(LS.session)) return;
+    if (event.key !== LS.session && event.key !== null) return;
+    if (!S) refreshStartStats();
+    else if (!S.finished) canSaveQuiz();
+  });
+
+  // Save the last few seconds when leaving an active quiz.
   window.addEventListener("beforeunload", () => { if (S && !S.finished) saveSession(); });
 })();

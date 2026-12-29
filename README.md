@@ -47,6 +47,13 @@ The practice target is 70% of answered questions. Skipped items are shown separa
 The app compares the exact fraction with the target before rounding. For example, 16 of 23
 displays as 69.5% and stays below the target. Previous saved scores remain as recorded.
 
+## Using more than one tab
+
+The browser keeps one resumable quiz. If another tab changes or finishes it,
+the older tab stops saving progress. You can finish there for a score, or go
+home to resume the saved quiz. Starting over or retrying missed questions
+asks before replacing a saved attempt.
+
 ## Limited browser storage
 
 If browser storage is blocked or full, keep the tab open. You can finish and
