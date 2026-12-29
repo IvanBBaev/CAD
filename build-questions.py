@@ -19,22 +19,30 @@ COUNT_WORDS = "one two three four five six seven eight nine ten".split()
 
 
 def selection_count(stem, number):
-    """Use the printed instruction, independent of how many answers were extracted."""
-    hint = re.search(r"\(\s*(?:choose|select)\b([^)]*)\)\s*$", stem, re.IGNORECASE)
-    if hint:
-        token = re.sub(r"\.$", "", hint.group(1).strip().lower()).strip()
-    else:
-        leading = re.match(r"(?:choose|select)\s+(\w+)\b", stem, re.IGNORECASE)
-        if not leading:
-            return 1
+    """Check all printed counts independently, including repeated trailing hints."""
+    tokens = []
+    leading = re.match(r"(?:choose|select)\s+(\w+)\b", stem.strip(), re.I)
+    if leading:
         token = leading.group(1).lower()
-        if token not in COUNT_WORDS and not token.isdecimal():
-            return 1
-    if token in COUNT_WORDS:
-        return COUNT_WORDS.index(token) + 1
-    if re.fullmatch(r"[1-9]|10", token):
-        return int(token)
-    raise ValueError(f"Question #{number} has an invalid selection count")
+        if token in COUNT_WORDS or token.isdecimal():
+            tokens.append(token)
+    while True:
+        hint = re.search(r"\(\s*(?:choose|select)\b([^)]*)\)\s*\.?\s*$", stem, re.I)
+        if not hint:
+            break
+        tokens.append(re.sub(r"\.$", "", hint.group(1).strip().lower()).strip())
+        stem = stem[:hint.start()]
+    counts = set()
+    for token in tokens:
+        if token in COUNT_WORDS:
+            counts.add(COUNT_WORDS.index(token) + 1)
+        elif re.fullmatch(r"[1-9]|10", token):
+            counts.add(int(token))
+        else:
+            raise ValueError(f"Question #{number} has an invalid selection count.")
+    if len(counts) > 1:
+        raise ValueError(f"Question #{number} has conflicting selection counts.")
+    return counts.pop() if counts else 1
 
 
 def answer_key(body, inline, number):

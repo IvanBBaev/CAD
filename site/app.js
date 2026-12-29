@@ -153,8 +153,23 @@
   }
 
   // The key must agree with the printed selection count, even when the hint is hidden.
-  const HINT_RE = /\s*\(\s*(?:choose|select)\b([^)]*)\)\s*$/i;
+  const HINT_RE = /\s*\(\s*(?:choose|select)\b([^)]*)\)\s*\.?\s*$/i;
   const COUNTS = "one two three four five six seven eight nine ten".split(" ");
+
+  function selectionCount(prompt) {
+    const first = prompt.trim().match(/^(?:choose|select)\s+(\w+)\b/i)?.[1].toLowerCase();
+    const tokens = COUNTS.includes(first) || /^\d+$/.test(first) ? [first] : [];
+    for (let hint; (hint = prompt.match(HINT_RE)); prompt = prompt.slice(0, hint.index)) {
+      tokens.push(hint[1].trim().toLowerCase().replace(/\.$/, "").trim());
+    }
+    let count = null;
+    for (const token of tokens) {
+      const value = /^(?:[1-9]|10)$/.test(token) ? Number(token) : COUNTS.indexOf(token) + 1;
+      if (!value || (count !== null && value !== count)) return NaN;
+      count = value;
+    }
+    return count;
+  }
 
   function validateBank(questions) {
     if (!Array.isArray(questions) || !questions.length) {
@@ -182,29 +197,31 @@
           || new Set(q.correct).size !== q.correct.length) {
         throw new Error(`Question #${q.id} has an invalid answer key.`);
       }
-      const hint = q.text.match(HINT_RE);
-      const first = q.text.trim().match(/^(?:choose|select)\s+(\w+)\b/i)?.[1].toLowerCase();
-      const token = hint ? hint[1].trim().toLowerCase().replace(/\.$/, "").trim() : first;
-      const expected = /^(?:[1-9]|10)$/.test(token) ? Number(token) : COUNTS.indexOf(token) + 1;
+      const expected = selectionCount(q.text);
       const count = q.correct.length;
       const valid = q.type === "single" ? count === 1 : q.type === "multi" && count >= 2;
-      const explicit = hint || COUNTS.includes(first) || /^\d+$/.test(first);
-      if (!valid || (explicit && count !== expected)) {
+      if (!valid || (expected !== null && count !== expected)) {
         throw new Error(`Question #${q.id} has an inconsistent selection count.`);
       }
     }
     return questions;
   }
 
+  function withoutHints(text) {
+    let hint;
+    while ((hint = text.match(HINT_RE))) text = text.slice(0, hint.index);
+    return text;
+  }
+
   // Question text as shown to the user: the answer-count hint is hidden unless
   // the current session opted in via the "Show number of correct answers" box.
   const displayText = (q) =>
-    S && S.showCounts ? q.text : q.text.replace(HINT_RE, "");
+    S && S.showCounts ? q.text : withoutHints(q.text);
 
   // Normalized stem used for duplicate detection: drop the answer-count hint,
   // lowercase, and collapse whitespace so wording-identical items collapse.
   const normKey = (q) =>
-    q.text.replace(HINT_RE, "").toLowerCase().replace(/\s+/g, " ").trim();
+    withoutHints(q.text).toLowerCase().replace(/\s+/g, " ").trim();
 
   // Keep the first occurrence of each distinct question stem.
   function dedupeQuestions(pool) {

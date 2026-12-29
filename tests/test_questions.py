@@ -35,6 +35,20 @@ class QuestionBankTest(unittest.TestCase):
                 self.assertEqual(question["correct"], expected)
                 self.assertEqual(question["options"][-1], {"letter": "E", "text": "Line"})
 
+    def test_all_instructions_must_agree_even_when_the_last_one_matches_the_key(self):
+        def read(prompt):
+            return builder.parse_questions(section(key="A,C").replace("Pick the shapes.", prompt))[0]
+
+        self.assertEqual(read("Select two colors. (Choose 2).")["correct"], ["A", "C"])
+        for prompt in [
+            "Select three colors. (Choose two.)",
+            "Choose 1 color. (Select 2).",
+            "Pick colors. (Choose one.) (Select two.)",
+            "Pick colors. (Choose 3).",
+        ]:
+            with self.subTest(prompt=prompt), self.assertRaisesRegex(ValueError, "Question #"):
+                read(prompt)
+
     def test_leading_counts_and_keys_wrapped_at_a_comma(self):
         for prompt in ["Select two shapes.", "Choose 2", "Pick shapes. (Select 2.)"]:
             text = section(key="A,\nC").replace("Pick the shapes.", prompt)
