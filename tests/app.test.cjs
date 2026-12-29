@@ -2559,3 +2559,68 @@ test("Next flagged stays inside the visible filter, wraps and follows flag remov
   next();
   assert.equal(JSON.parse(storage.get(key)).idx, 1);
 });
+
+test("open a saved quiz as a separate paused attempt without a file or a new grade", async () => {
+  const storage = new Map();
+  const { get, backup } = await pausedQuizFile(storage);
+  const original = storage.get("cad.session");
+  get.confirm = () => assert.fail("opening an unchanged copy needs no replacement");
+  get("resumeCopyBtn").click();
+  assert.equal(get("screen-paused").classList.contains("hidden"), false);
+  assert.equal(get("copyNotice").hidden, false);
+  get.advance(40000);
+  const link = get("quizDownload");
+  let url;
+  link.onclick = () => { url = link.href; };
+  get("quizExport").click();
+  assert.deepEqual(JSON.parse(decodeURIComponent(url.split(",")[1])), backup);
+  get("continueBtn").click();
+  get.tick(3000);
+  get("flagBtn").click();
+  get("resumeCopyBtn").click();
+  assert.equal(get("screen-quiz").classList.contains("hidden"), false);
+  get.confirm = () => true;
+  get("finishBtn").click();
+  assert.equal(get("screen-results").classList.contains("hidden"), false);
+  assert.equal(get("scoreNotice").hidden, true);
+  assert.equal(storage.has("cad.stats"), false);
+  assert.equal(storage.get("cad.session"), original);
+  get("homeBrand").click();
+  get("resumeBtn").click();
+  assert.equal(get("copyNotice").hidden, true);
+  const saved = JSON.parse(storage.get("cad.session"));
+  assert.deepEqual(saved.flagged, backup.quiz.flagged);
+  assert.equal(saved.elapsed, backup.quiz.elapsed);
+});
+
+test("changes to the bank are applied to a copy only, with a stale snapshot guard", async () => {
+  const storage = new Map();
+  const { get } = await pausedQuizFile(storage);
+  const saved = JSON.parse(storage.get("cad.session"));
+  saved.revisions[0] = "0-0";
+  const changed = JSON.stringify(saved);
+  storage.set("cad.session", changed);
+  let asked;
+  get.confirm = (message) => { asked = message; return false; };
+  get("resumeCopyBtn").click();
+  assert.match(asked, /copy.*saved quiz will stay unchanged/i);
+  assert.equal(storage.get("cad.session"), changed);
+  assert.equal(get("screen-start").classList.contains("hidden"), false);
+
+  const newer = JSON.stringify({ ...saved, elapsed: 37 });
+  get.confirm = () => { storage.set("cad.session", newer); return true; };
+  get("resumeCopyBtn").click();
+  assert.equal(get("replaceNotice").hidden, false);
+  assert.equal(get("screen-start").classList.contains("hidden"), false);
+  get.confirm = () => true;
+  get("resumeCopyBtn").click();
+  assert.equal(get("screen-paused").classList.contains("hidden"), false);
+  let url;
+  const link = get("quizDownload");
+  link.onclick = () => { url = link.href; };
+  get("quizExport").click();
+  const copy = JSON.parse(decodeURIComponent(url.split(",")[1])).quiz;
+  assert.equal(copy.elapsed, 37);
+  assert.notEqual(copy.revisions[0], saved.revisions[0]);
+  assert.equal(storage.get("cad.session"), newer);
+});
