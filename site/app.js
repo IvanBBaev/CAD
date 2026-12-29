@@ -650,15 +650,17 @@
   function canResume(saved) {
     if (!saved || !["practice", "exam"].includes(saved.mode)) return false;
     const { order, idx = 0, elapsed = 0, answers = {}, shuffleMap = {}, flagged = [], revealed = [] } = saved;
-    if (!Array.isArray(order) || !order.length || new Set(order).size !== order.length) return false;
+    if (!Array.isArray(order) || !order.length || order.length > BANK.length) return false;
     if (!Number.isInteger(idx) || idx < 0 || idx >= order.length) return false;
     if (!Number.isSafeInteger(elapsed) || elapsed < 0) return false;
     if (saved.showCounts !== undefined && typeof saved.showCounts !== "boolean") return false;
-    const pool = new Map(BANK.map((q) => [q.id, q]));
-    if (!order.every((id) => pool.has(id))) return false;
-    const selected = new Map(order.map((id) => [String(id), pool.get(id)]));
+    const selected = new Map();
+    for (const id of order) {
+      if (selected.has(String(id)) || !questionsById.has(id)) return false;
+      selected.set(String(id), questionsById.get(id));
+    }
     for (const ids of [flagged, revealed]) {
-      if (!Array.isArray(ids) || !ids.every((id) => order.includes(id))) return false;
+      if (!Array.isArray(ids) || !ids.every((id) => questionsById.has(id) && selected.has(String(id)))) return false;
     }
     for (const values of [answers, shuffleMap]) {
       if (!values || typeof values !== "object" || Array.isArray(values)) return false;
@@ -687,7 +689,7 @@
       const saved = JSON.parse(raw);
       if (!Array.isArray(saved?.order) || closedQuiz(saved.attemptId)) return null;
       if (saved.revisions === undefined && saved.order.length > BANK.length) return null;
-      const updated = [];
+      const updated = new Set();
       const removed = new Set();
       if (saved.revisions !== undefined) {
         const tags = saved.revisions;
@@ -703,7 +705,7 @@
             continue;
           }
           if (tags[i] === revisions.get(id)) continue;
-          updated.push(id);
+          updated.add(id);
           if (saved.answers) delete saved.answers[id];
           if (Array.isArray(saved.shuffleMap?.[id])) {
             const size = questionsById.get(id).options.length;
@@ -725,12 +727,12 @@
           if (Array.isArray(saved.flagged)) saved.flagged = saved.flagged.filter(keep);
           if (Array.isArray(saved.revealed)) saved.revealed = saved.revealed.filter(keep);
         }
-        if (updated.length) {
-          if (Array.isArray(saved.revealed)) saved.revealed = saved.revealed.filter((id) => !updated.includes(id));
-          saved.idx = saved.order.indexOf(updated[0]);
+        if (updated.size) {
+          if (Array.isArray(saved.revealed)) saved.revealed = saved.revealed.filter((id) => !updated.has(id));
+          saved.idx = saved.order.findIndex((id) => updated.has(id));
         }
       }
-      return canResume(saved) ? { ...saved, updated, removed: removed.size } : null;
+      return canResume(saved) ? { ...saved, updated: updated.size, removed: removed.size } : null;
     } catch { return null; }
   };
 
@@ -764,9 +766,11 @@
     if (!Number.isInteger(idx) || idx < 0 || idx >= order.length ||
         !Number.isSafeInteger(elapsed) || elapsed < 0 ||
         !Number.isInteger(fractionMs) || fractionMs < 0 || fractionMs > 999) return null;
+    const inQuiz = new Set(order);
+    if (inQuiz.size !== order.length) return null;
     for (const ids of [flagged, revealed]) {
       if (!Array.isArray(ids) || ids.length > order.length || new Set(ids).size !== ids.length ||
-          !ids.every((id) => order.includes(id))) return null;
+          !ids.every((id) => inQuiz.has(id))) return null;
     }
     for (const map of [answers, shuffleMap]) {
       if (!map || Array.isArray(map) || typeof map !== "object") return null;
@@ -943,7 +947,7 @@
     if (sess) {
       const { answered, mismatch } = progress(sess);
       $("statResume").textContent = `${answered}/${sess.order.length}` + (mismatch ? ` · ${mismatch} to check` : "");
-      if (sess.updated.length) $("statResume").textContent += " · " + sess.updated.length + " updated";
+      if (sess.updated) $("statResume").textContent += " · " + sess.updated + " updated";
       if (sess.removed) $("statResume").textContent += " · " + sess.removed + " removed";
       $("resumeRow").classList.remove("hidden");
     } else {
@@ -1357,14 +1361,17 @@
     if (q.type !== "multi" || selected === q.correct.length) return "answered";
     if (session.mode === "practice") {
       const shown = session.revealed;
-      if (!shown || (Array.isArray(shown) ? shown.includes(id) : shown.has(id))) return "answered";
+      if (!shown || shown.has(id)) return "answered";
     }
     return "mismatch";
   }
 
   function progress(session) {
     const counts = { answered: 0, unanswered: 0, mismatch: 0 };
-    for (const id of session.order) counts[answerState(session, id)]++;
+    // Saved sessions carry arrays. Index them once for the whole overview.
+    const quiz = Array.isArray(session.revealed)
+      ? { ...session, revealed: new Set(session.revealed) } : session;
+    for (const id of quiz.order) counts[answerState(quiz, id)]++;
     return counts;
   }
 
@@ -2146,8 +2153,8 @@
     }
     const sess = peekSession(raw);
     if (!sess) return refreshStartStats();
-    if (sess.updated.length || sess.removed) {
-      const count = sess.updated.length;
+    if (sess.updated || sess.removed) {
+      const count = sess.updated;
       const changes = [];
       if (sess.removed) {
         changes.push(sess.removed === 1 ? "One question was removed." : sess.removed + " questions were removed.");
