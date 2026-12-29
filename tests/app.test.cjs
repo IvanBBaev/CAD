@@ -961,3 +961,95 @@ test("skipped questions keep their own order, shuffled options and flags as a ne
   assert.equal(resumed("retrySkippedBtn").classList.contains("hidden"), true);
   assert.equal(JSON.parse(storage.get("cad.stats")).attempts, 2);
 });
+
+test("an updated question is reopened only on confirmation and other answers stay locked", async () => {
+  const followup = { ...single, id: 12, text: "Second question" };
+  const key = "cad.session";
+  const storage = new Map();
+  const first = await boot([single, followup], storage);
+  first("shuffleO").checked = true;
+  first("startBtn").click();
+  first("qOptions").children[1].click();
+  first("flagBtn").click();
+  first("nextBtn").click();
+  first("qOptions").children[0].click();
+  const original = storage.get(key);
+  const saved = JSON.parse(original);
+  assert.deepEqual(saved.revealed, [11, 12]);
+  assert.equal(saved.revisions.length, 2);
+  assert.ok(!original.includes(single.text));
+
+  // Same IDs and letters, different key. The question file order is immaterial.
+  const changed = { ...single, correct: ["A"] };
+  const next = await boot([followup, changed], storage);
+  assert.match(next("statResume").textContent, /1\/2.*1 updated/);
+  let warning;
+  next.confirm = (message) => { warning = message; return false; };
+  next("resumeBtn").click();
+  assert.match(warning, /One question has changed/);
+  assert.equal(storage.get(key), original);
+  next.confirm = () => true;
+  next("resumeBtn").click();
+  const current = JSON.parse(storage.get(key));
+  assert.deepEqual(current.order, saved.order);
+  assert.deepEqual(current.answers, { 12: saved.answers[12] });
+  assert.deepEqual(current.revealed, [12]);
+  assert.deepEqual(current.flagged, [11]);
+  assert.deepEqual(current.shuffleMap, saved.shuffleMap);
+  assert.equal(current.idx, 0);
+  assert.equal(current.elapsed, saved.elapsed);
+  assert.equal(current.attemptId, saved.attemptId);
+  assert.notEqual(current.revisions[0], saved.revisions[0]);
+  assert.equal(current.revisions[1], saved.revisions[1]);
+  next("qOptions").children[0].click();
+  assert.equal(JSON.parse(storage.get(key)).answers[11].length, 1);
+  next("nextBtn").click();
+  next("qOptions").children[1].click();
+  assert.deepEqual(JSON.parse(storage.get(key)).answers[12], saved.answers[12]);
+  assert.equal(storage.has("cad.stats"), false);
+});
+
+test("revision recovery detects a concurrent edit and never replaces it", async () => {
+  const key = "cad.session";
+  const storage = new Map();
+  const first = await boot([single], storage);
+  first("startBtn").click();
+  first("qOptions").children[0].click();
+  const other = await boot([{ ...single, text: "Reworded question" }], storage);
+  other.confirm = () => { first("flagBtn").click(); return true; };
+  other("resumeBtn").click();
+  assert.deepEqual(JSON.parse(storage.get(key)).flagged, [11]);
+  assert.deepEqual(JSON.parse(storage.get(key)).answers, { 11: ["A"] });
+  assert.equal(other("replaceNotice").hidden, false);
+});
+
+test("an updated option count reopens just that question with a valid order", async () => {
+  const key = "cad.session";
+  const storage = new Map();
+  const first = await boot([single], storage);
+  first("shuffleO").checked = true;
+  first("startBtn").click();
+  first("qOptions").children[0].click();
+  const shorter = { ...single, options: options.slice(0, 3) };
+  const next = await boot([shorter], storage);
+  next("resumeBtn").click();
+  const revised = JSON.parse(storage.get(key));
+  assert.deepEqual(revised.answers, {});
+  assert.deepEqual(revised.shuffleMap, { 11: [0, 1, 2] });
+  assert.equal(next("qOptions").children.length, 3);
+  const again = await boot([shorter], storage);
+  again.confirm = () => assert.fail("the update was already accepted");
+  again("resumeBtn").click();
+  assert.deepEqual(JSON.parse(storage.get(key)), revised);
+});
+
+test("reordering a multi-select key alone does not clear a saved choice", async () => {
+  const storage = new Map();
+  const first = await boot([multi], storage);
+  first("startBtn").click();
+  first("qOptions").children[2].click();
+  const next = await boot([{ ...multi, correct: ["C", "A"] }], storage);
+  next.confirm = () => assert.fail("key order does not change grading");
+  next("resumeBtn").click();
+  assert.deepEqual(JSON.parse(storage.get("cad.session")).answers, { 23: ["C"] });
+});
