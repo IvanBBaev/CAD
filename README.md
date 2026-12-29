@@ -33,6 +33,12 @@ This is a practice exam for the **ServiceNow Certified Application Developer (CA
 
 **Study tips:** Practice mode gives instant feedback for learning. Exam mode simulates the real test with timed scoring. Multi-answer questions require *all* correct answers marked. Use keyboard shortcuts (A–J, →/←, Shift+F) for faster navigation.
 
+## Scoring
+
+The practice target is 70% of answered questions. Skipped items are shown separately.
+The app compares the exact fraction with the target before rounding. For example, 16 of 23
+displays as 69.5% and stays below the target. Previous saved scores remain as recorded.
+
 ## Local history backups
 
 Open **Back up or restore scores** on the start screen. Download a JSON file to keep

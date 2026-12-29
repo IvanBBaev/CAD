@@ -451,3 +451,33 @@ test("cancellation, a concurrent score change and full storage preserve the last
   assert.match(await importHistory(get, json), /browser storage/);
   assert.equal(storage.get(historyKey), newer);
 });
+
+for (const [correct, graded, skipped, expected, passed] of [
+  [0, 0, 2, 0, false],
+  [6, 10, 0, 60, false],
+  [16, 23, 0, 69.5, false],
+  [153, 219, 0, 69.8, false],
+  [7, 10, 0, 70, true],
+  [7, 10, 4, 70, true],
+  [12, 17, 0, 71, true],
+  [10, 10, 0, 100, true],
+]) {
+  test(`${correct}/${graded} with ${skipped} skipped: verdict, score and history agree`, async () => {
+    const bank = Array.from({ length: graded + skipped }, (_, i) => ({ ...single, id: i + 1 }));
+    const order = bank.map((q) => q.id);
+    const answers = Object.fromEntries(order.slice(0, graded).map((id) => [id, [id <= correct ? "B" : "A"]]));
+    const storage = new Map([["cad.session", JSON.stringify({ order, answers, mode: "exam" })]]);
+    const get = await boot(bank, storage);
+    get("resumeBtn").click();
+    get("finishBtn").click();
+    assert.equal(get("scorePct").textContent, expected + "%");
+    assert.equal(get("verdict").textContent.includes("Pass-ready"), passed);
+    assert.equal(get("rSkipped").textContent, skipped);
+    const stats = JSON.parse(storage.get("cad.stats"));
+    assert.deepEqual([stats.lastPct, stats.best, stats.worst, ...stats.history], Array(4).fill(expected));
+    get("newBtn").click();
+    const chart = get("statHistory").innerHTML;
+    assert.equal(chart.includes("dot-ok"), passed);
+    assert.ok(chart.includes("avg " + expected + "%"));
+  });
+}
