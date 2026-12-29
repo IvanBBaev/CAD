@@ -85,6 +85,7 @@
         <a hidden id="historyDownload" download="cad-history.json"></a>
         <label for="historyFile">Restore from a CAD history file</label>
         <input type="file" id="historyFile" accept=".json,application/json" />
+        <button type="button" class="btn-ghost" id="cancelHistory" hidden>Cancel history import</button>
         <p role="status" id="historyStatus"></p>
       </details>
       <details class="history-backup">
@@ -93,6 +94,7 @@
         <label><input type="checkbox" id="quizCopy" /> Open a copy without saving progress or scores</label>
         <label for="quizFile">Choose a CAD quiz file</label>
         <input type="file" id="quizFile" accept=".json,application/json" />
+        <button type="button" class="btn-ghost" id="cancelQuiz" hidden>Cancel quiz import</button>
         <p role="status" id="quizImportStatus"></p>
       </details>
 
