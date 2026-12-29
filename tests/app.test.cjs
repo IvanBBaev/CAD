@@ -2691,3 +2691,33 @@ test("holding Enter through Pause and Home cannot activate the newly focused but
   enter("resumeBtn", false);
   assert.equal(get("screen-quiz").classList.contains("hidden"), false);
 });
+
+test("restore aggregate history after a question leaves the bank, validating even the removed counters", async () => {
+  const local = new Map();
+  const get = await boot([single], local);
+  const key = "cad.stats";
+  const progress = local.get("cad.session");
+  const source = historyBackup;
+  const row = source.stats.missed[11];
+  const file = (id, value) => ({
+    ...source, stats: { ...source.stats, missed: { [id]: value } },
+    questionRevisions: { [id]: "1-1" },
+  });
+  const archived = file(97, row);
+  const old = local.get(key);
+  get.confirm = () => assert.fail("Malformed or untagged retired counters must be rejected");
+  const legacy = { ...archived };
+  delete legacy.questionRevisions;
+  for (const bad of [legacy, file("097", row), file(-1, row), file(97, 3)]) {
+    assert.match(await importHistory(get, JSON.stringify(bad)), /valid CAD history backup/);
+    assert.equal(local.get(key), old);
+  }
+  get.confirm = (message) => { assert.match(message, /reset for 1 removed question\./); return false; };
+  assert.match(await importHistory(get, JSON.stringify(archived)), /cancelled/);
+  assert.equal(local.get(key), old);
+  get.confirm = () => true;
+  const message = await importHistory(get, JSON.stringify(archived));
+  assert.match(message, /Reset counters for 1 removed question\./);
+  assert.deepEqual(JSON.parse(local.get(key)), { ...source.stats, missed: {} });
+  assert.equal(local.get("cad.session"), progress);
+});

@@ -379,18 +379,26 @@
     return JSON.stringify({ ...stats, questionVersions: counterRevisions(stats) });
   }
 
-  // Older exports have no tags. For a tagged export every validated counter
-  // needs a tag, including those that no longer describe the same question.
-  function resetChangedCounters(stats, tags) {
-    if (tags === undefined) return 0;
-    const counters = stats.missed;
-    const ids = Object.keys(counters);
+  // A retired question cannot pass the current bank check. Validate its ID,
+  // revision and counter before dropping it, then check every retained row.
+  function readHistoryFile({ stats, questionRevisions: tags }) {
+    if (tags === undefined) return { stats: historyStats(stats) };
+    const counters = stats?.missed;
     if (!tags || typeof tags !== "object" || Array.isArray(tags) ||
-        Object.keys(tags).length !== ids.length ||
-        !ids.every((id) => typeof tags[id] === "string" && /^\d+-\d+$/.test(tags[id]))) return null;
-    const changed = ids.filter((id) => tags[id] !== revisions.get(Number(id)));
-    for (const id of changed) delete counters[id];
-    return changed.length;
+        !counters || typeof counters !== "object" || Array.isArray(counters) ||
+        Object.keys(tags).length !== Object.keys(counters).length) return {};
+    const kept = {};
+    let changed = 0, retired = 0;
+    for (const [id, row] of Object.entries(counters)) {
+      const number = Number(id);
+      if (!Number.isSafeInteger(number) || number < 1 || String(number) !== id ||
+          typeof tags[id] !== "string" || !/^\d+-\d+$/.test(tags[id]) ||
+          (row !== 1 && row !== 2)) return {};
+      if (!revisions.has(number)) retired++;
+      else if (revisions.get(number) !== tags[id]) changed++;
+      else kept[id] = row;
+    }
+    return { stats: historyStats({ ...stats, missed: kept }), changed, retired };
   }
   const saveStats = (s) => writeSaved(LS.stats, encodeStats(s));
 
@@ -484,18 +492,17 @@
         return;
       }
       const current = localStorage.getItem(LS.stats);
-      let stats, reset = 0;
+      let stats, changed, retired;
       try {
         const contents = file.size <= 32768 && await file.text();
         if (!pending.active()) return;
         const backup = contents && JSON.parse(contents);
         if (backup?.app === "CAD" && backup.version === 1) {
-          stats = historyStats(backup.stats);
-          if (stats) reset = resetChangedCounters(stats, backup.questionRevisions);
+          ({ stats, changed, retired } = readHistoryFile(backup));
         }
       } catch { /* An unreadable file is also an invalid backup. */ }
       if (!pending.active()) return;
-      if (!stats || reset === null) {
+      if (!stats) {
         status.textContent = "Choose a valid CAD history backup of at most 32 KiB.";
         return;
       }
@@ -507,7 +514,11 @@
         return false;
       };
       if (!stillCurrent()) return;
-      const warning = reset ? ` Counters will reset for ${reset} changed question${reset === 1 ? "" : "s"}.` : "";
+      const affected = [
+        changed && `${changed} changed question${changed === 1 ? "" : "s"}`,
+        retired && `${retired} removed question${retired === 1 ? "" : "s"}`,
+      ].filter(Boolean).join(" and ");
+      const warning = affected ? ` Counters will reset for ${affected}.` : "";
       if (!confirm("Replace local CAD scores with history from " + stats.attempts + " attempts?" + warning)) {
         status.textContent = "Restore cancelled.";
         return;
@@ -523,7 +534,7 @@
       recent.set(LS.stats, restored);
       refreshStartStats();
       status.textContent = "History restored. Your current quiz is unchanged." +
-        (reset ? ` Reset counters for ${reset} changed question${reset === 1 ? "" : "s"}.` : "");
+        (affected ? ` Reset counters for ${affected}.` : "");
     } catch {
       status.textContent = "Could not restore history. Check browser storage.";
     } finally {

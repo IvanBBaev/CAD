@@ -175,9 +175,10 @@ plus missed-question IDs and counts.
 Local miss counts start over for a question whose wording, options
 or answer key changes. Other questions and overall scores keep their history.
 Score backups include a short revision code for each per-question counter.
-If a question of the same type has changed on the destination device,
-the restore prompt tells you how many counters will reset. You can cancel
-without changing local scores. Older backups still match by question ID.
+If questions have changed or left the bank, the restore prompt lists
+separate counts for both. You can cancel, or keep the overall scores and
+all counters for unchanged questions. Older backups without revision codes
+still require every question ID to match the current bank.
 A restore accepts a CAD backup up to 32 KiB and replaces these statistics after you confirm.
 It leaves the current session and theme alone. The file stays local and contains no question
 text, answer choices or session data.
