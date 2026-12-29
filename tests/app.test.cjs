@@ -105,6 +105,9 @@ test("inconsistent keys, counts, IDs and options prevent an exam from starting",
     [{ ...multi, correct: ["A", "J"] }], [{ ...multi, correct: ["A", "B", "C"] }],
     [{ ...multi, options: [...options, options[0]] }], [{ ...multi, type: "other" }],
     [{ ...single, text: "Pick. (Choose two.)" }],
+    [{ ...single, text: "Select two." }], [{ ...multi, text: "Choose 3" }],
+    [{ ...multi, text: "Pick shapes. (Select three.)" }],
+    [{ ...single, options: [options[0], options[2]], correct: ["A"] }],
   ]) {
     const get = await boot(bank);
     assert.match(get("bankStatus").textContent, /Could not load questions/);
@@ -1136,4 +1139,15 @@ test("retry after denied reads recovers original scores and theme without a writ
   assert.equal(storage.get(scores), original);
   assert.equal(get("storageNotice").hidden, true);
   assert.equal(get("statAttempts").textContent, 2);
+});
+
+test("the optional count hint recognizes Select as well as Choose", async () => {
+  for (const prompt of ["Pick shapes. (Select 2.)", "Choose two shapes."]) {
+    const get = await boot([{ ...multi, text: prompt }]);
+    get("startBtn").click();
+    assert.equal(get("qText").innerHTML, prompt.split(" (")[0]);
+    for (const key of ["A", "C"]) get("qOptions").children.find((option) => option.dataset.letter === key).click();
+    get("finishBtn").click();
+    assert.equal(get("scorePct").textContent, "100%");
+  }
 });

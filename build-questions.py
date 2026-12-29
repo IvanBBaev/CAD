@@ -12,18 +12,24 @@ NOISE = [
     re.compile(r"^\s*Community Discussion\s*$"),
     re.compile(r"^\s*Questions List\s*$"),
 ]
-OPTION = re.compile(r"^([A-J])\)\s*(.*)$")
+OPTION = re.compile(r"^([A-Z])\)\s*(.*)$")
 INLINE_KEY = re.compile(r"\(\s*Correct\s+Answer\s*\)", re.IGNORECASE)
-KEY_LABEL = re.compile(r"^[ \t]*Correct Answer:[ \t]*", re.MULTILINE | re.IGNORECASE)
+KEY_LABEL = re.compile(r"^[ \t]*Correct\s+Answer:[ \t]*", re.MULTILINE | re.IGNORECASE)
 COUNT_WORDS = "one two three four five six seven eight nine ten".split()
 
 
 def selection_count(stem, number):
     """Use the printed instruction, independent of how many answers were extracted."""
-    hint = re.search(r"\(\s*choose\b([^)]*)\)\s*$", stem, re.IGNORECASE)
-    if not hint:
-        return 1
-    token = re.sub(r"\.$", "", hint.group(1).strip().lower()).strip()
+    hint = re.search(r"\(\s*(?:choose|select)\b([^)]*)\)\s*$", stem, re.IGNORECASE)
+    if hint:
+        token = re.sub(r"\.$", "", hint.group(1).strip().lower()).strip()
+    else:
+        leading = re.match(r"(?:choose|select)\s+(\w+)\b", stem, re.IGNORECASE)
+        if not leading:
+            return 1
+        token = leading.group(1).lower()
+        if token not in COUNT_WORDS and not token.isdecimal():
+            return 1
     if token in COUNT_WORDS:
         return COUNT_WORDS.index(token) + 1
     if re.fullmatch(r"[1-9]|10", token):
@@ -42,6 +48,10 @@ def answer_key(body, inline, number):
     # The key may be on the next line. Never accept just the valid prefix of a bad key.
     lines = body[marker.end():].lstrip().splitlines()
     raw = lines[0].strip().upper() if lines else ""
+    for line in lines[1:]:
+        if not raw.endswith(","):
+            break
+        raw += line.strip().upper()
     if not re.fullmatch(r"[A-J](?:(?:\s*,\s*|\s*)[A-J])*\s*\??", raw):
         raise ValueError(f"Question #{number} has an invalid answer key")
     key = re.findall(r"[A-J]", raw)
@@ -81,13 +91,13 @@ def parse_question(number, body):
             options[-1][1] = split.group(1)
             options.append([following, split.group(2)])
 
-    text = re.sub(r"\s+\d+\s*$", "", " ".join(stem)).strip()
+    text = " ".join(stem)
     if number < 1 or not text or len(options) < 2:
         raise ValueError(f"Question #{number} needs a stem and at least two options")
     letters, inline, choices = set(), [], []
     for letter, description in options:
-        if letter in letters or not re.fullmatch(r"[A-J]", letter):
-            raise ValueError(f"Question #{number} has an invalid or repeated option {letter}")
+        if letter != chr(ord("A") + len(letters)) or not re.fullmatch(r"[A-J]", letter):
+            raise ValueError(f"Question #{number} has a missing or invalid option near {letter}")
         letters.add(letter)
         if INLINE_KEY.search(description):
             inline.append(letter)

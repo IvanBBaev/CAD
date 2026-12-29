@@ -127,7 +127,8 @@ All questions are stored in `site/questions.json`:
 ```
 
 Each answer key contains distinct letters from the question's options. A single-answer question has one key.
-For multiple answers, the PDF's trailing selection instruction, such as `(Choose two.)` or `(Choose 4.)`,
+Options must be consecutive from A. The importer accepts keys that wrap after a comma.
+A leading count such as `Choose two shapes` or a trailing instruction such as `(Select 4.)`
 sets the required number of letters. The builder checks every question before replacing `site/questions.json`.
 Hiding the count during practice does not change scoring. A correct answer includes every required letter and no others.
 

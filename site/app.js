@@ -151,7 +151,7 @@
   }
 
   // The key must agree with the printed selection count, even when the hint is hidden.
-  const HINT_RE = /\s*\(\s*choose\b([^)]*)\)\s*$/i;
+  const HINT_RE = /\s*\(\s*(?:choose|select)\b([^)]*)\)\s*$/i;
   const COUNTS = "one two three four five six seven eight nine ten".split(" ");
 
   function validateBank(questions) {
@@ -170,8 +170,9 @@
       const letters = new Set();
       for (const option of q.options) {
         if (typeof option?.letter !== "string" || !/^[A-J]$/.test(option.letter) || letters.has(option.letter)
+            || option.letter !== String.fromCharCode(65 + letters.size)
             || typeof option.text !== "string" || !option.text.trim()) {
-          throw new Error(`Question #${q.id} has an invalid or repeated option.`);
+          throw new Error(`Question #${q.id} has a missing or invalid option.`);
         }
         letters.add(option.letter);
       }
@@ -180,11 +181,13 @@
         throw new Error(`Question #${q.id} has an invalid answer key.`);
       }
       const hint = q.text.match(HINT_RE);
-      const token = hint?.[1].trim().toLowerCase().replace(/\.$/, "").trim();
+      const first = q.text.trim().match(/^(?:choose|select)\s+(\w+)\b/i)?.[1].toLowerCase();
+      const token = hint ? hint[1].trim().toLowerCase().replace(/\.$/, "").trim() : first;
       const expected = /^(?:[1-9]|10)$/.test(token) ? Number(token) : COUNTS.indexOf(token) + 1;
       const count = q.correct.length;
       const valid = q.type === "single" ? count === 1 : q.type === "multi" && count >= 2;
-      if (!valid || (hint && count !== expected)) {
+      const explicit = hint || COUNTS.includes(first) || /^\d+$/.test(first);
+      if (!valid || (explicit && count !== expected)) {
         throw new Error(`Question #${q.id} has an inconsistent selection count.`);
       }
     }

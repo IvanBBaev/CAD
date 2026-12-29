@@ -35,6 +35,16 @@ class QuestionBankTest(unittest.TestCase):
                 self.assertEqual(question["correct"], expected)
                 self.assertEqual(question["options"][-1], {"letter": "E", "text": "Line"})
 
+    def test_leading_counts_and_keys_wrapped_at_a_comma(self):
+        for prompt in ["Select two shapes.", "Choose 2", "Pick shapes. (Select 2.)"]:
+            text = section(key="A,\nC").replace("Pick the shapes.", prompt)
+            with self.subTest(prompt=prompt):
+                row = builder.parse_questions(text)[0]
+                self.assertEqual(row["text"], prompt)
+                self.assertEqual(row["correct"], ["A", "C"])
+                self.assertEqual(row["type"], "multi")
+        self.assertEqual(builder.parse_questions(section().replace("Pick the shapes.", "Choose a shape."))[0]["type"], "single")
+
     def test_inline_markers_after_wrapping_and_toc_entries(self):
         text = (
             "Question #7\n4\nQuestion #7\nPick the shapes. (Choose two.)\n"
@@ -77,6 +87,11 @@ class QuestionBankTest(unittest.TestCase):
             section(key="AG"),
             section(key="AZ"),
             section(key="AA"),
+            section(key="A,\nC,"),
+            section().replace("C) Square\n", ""),
+            section().replace("E) Line", "K) Line"),
+            section().replace("Pick the shapes.", "Select 3 shapes."),
+            section("(Select three.)", "AB"),
             section() + "Correct Answer: B\n",
             section(key="AB"),
             section("(Choose two.)", "A"),
