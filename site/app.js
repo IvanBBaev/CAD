@@ -6,6 +6,7 @@
     stats: "cad.stats",
     session: "cad.session",
     theme: "cad.theme",
+    letterMode: "cad.letterMode",
   };
 
   /** @type {Array} full question bank */
@@ -97,6 +98,7 @@
         } else {
           recent.set(key, stored);
           if (key === LS.theme) applyTheme(stored || "dark", false);
+          if (key === LS.letterMode) applyLetterMode(stored);
         }
         temporary.delete(key);
       } catch {
@@ -1492,6 +1494,29 @@
   };
 
   // ---------- keyboard ----------
+  // A device preference. Restoring a quiz must not re-enable character
+  // shortcuts or change the keyboard layout the learner chose on this device.
+  function applyLetterMode(mode) {
+    const value = mode === "physical" || mode === "off" ? mode : "typed";
+    $("letterMode").value = value;
+    $("letterHint").hidden = value === "off";
+    $("flagHint").hidden = value === "off";
+    if (value === "typed") $("flagBtn").setAttribute("aria-keyshortcuts", "Shift+F");
+    else $("flagBtn").removeAttribute("aria-keyshortcuts");
+  }
+  $("letterMode").onchange = () => {
+    applyLetterMode($("letterMode").value);
+    writeSaved(LS.letterMode, $("letterMode").value);
+  };
+  function letterShortcut(event) {
+    const mode = $("letterMode").value;
+    if (mode === "off") return "";
+    if (mode === "physical" && event.code && event.code !== "Unidentified") {
+      return /^Key[A-Z]$/.test(event.code) ? event.code.slice(3) : "";
+    }
+    return /^[a-z]$/i.test(event.key) ? event.key.toUpperCase() : "";
+  }
+
   document.addEventListener("keydown", (e) => {
     if (!S || S.finished || $("screen-quiz").classList.contains("hidden")) return;
     if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1503,9 +1528,12 @@
       $("gridToggle").focus();
       return;
     }
-    if (e.key === "Enter" && target.closest?.("button, a[href], summary")) return;
+    if (e.key === "Enter" && target.closest?.("button, a[href], summary")) {
+      if (e.repeat) e.preventDefault();
+      return;
+    }
     const q = curQ();
-    const k = e.key.toUpperCase();
+    const k = letterShortcut(e);
     const option = /^[A-J]$/.test(k) && q.options.some((o) => o.letter === k);
     let action;
     if (k === "F" && (e.shiftKey || !option)) action = () => $("flagBtn").click();
@@ -1527,6 +1555,7 @@
 
   // ---------- boot ----------
   applyTheme(readSaved(LS.theme) || "dark", false);
+  applyLetterMode(readSaved(LS.letterMode));
   // Keep the original controls and event handlers in place during a retry.
   let loading = false;
   async function loadQuestions(retry) {

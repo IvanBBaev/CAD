@@ -47,6 +47,15 @@ The practice target is 70% of answered questions. Skipped items are shown separa
 The app compares the exact fraction with the target before rounding. For example, 16 of 23
 displays as 69.5% and stays below the target. Previous saved scores remain as recorded.
 
+## Keyboard layout
+
+The default **Letter shortcuts** setting uses typed letters. Choose **Physical keys**
+to use A–J and Shift+F at their US keyboard positions on another layout.
+If your browser cannot identify key positions, typed letters still work.
+Choose **Off** to reserve letters for assistive tools. The arrows, Enter,
+Escape and button controls still work. This preference stays on this device
+when you transfer a quiz.
+
 ## Using more than one tab
 
 The browser keeps one resumable quiz. If another tab changes or finishes it,
