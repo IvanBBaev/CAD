@@ -103,6 +103,10 @@ backup keeps these topic totals per attempt without including question text.
 
 ## Practice by topic
 
+**Remove duplicate questions** keeps a repeated prompt when its choices
+or the correct answers differ. Changing only the option order does not
+create a new question. The first matching copy stays in the pool.
+
 Choose **Study topic** before starting to use one of the groups shown in
 results. The count updates with the other filters before the question limit
 and shuffle apply. **All topics** clears this filter. A saved quiz keeps its

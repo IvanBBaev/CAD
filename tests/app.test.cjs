@@ -2974,3 +2974,23 @@ test("a removed attempt leaves no stale time or question details", async () => {
   assert.equal(get("resumeRow").classList.contains("hidden"), true);
   assert.equal(storage.has("cad.session"), false);
 });
+
+test("duplicate removal keeps variants with other choices, keys or question types", async () => {
+  const shuffled = options.map((o, i) => ({ ...o, text: options[3 - i].text }));
+  const variant = options.map((o) => o.letter === "A" ? { ...o, text: "Other distractor" } : o);
+  const bank = [
+    single,
+    { ...single, id: 12, text: " Pick   the CIRCLE. (Choose one.) ", options: shuffled, correct: ["C"] },
+    { ...single, id: 13, options: variant },
+    { ...single, id: 14, correct: ["A"] },
+    { ...single, id: 15, type: "multi", correct: ["A", "B"] },
+    { ...single, id: 16, type: "multi", correct: ["B", "A"] },
+  ];
+  const storage = new Map();
+  const get = await boot(bank, storage);
+  get("dedupe").checked = true;
+  get("dedupe").onchange();
+  assert.equal(get("topicPool").textContent, "4 matching questions");
+  get("startBtn").click();
+  assert.deepEqual(JSON.parse(storage.get("cad.session")).order, [11, 13, 14, 15]);
+});
