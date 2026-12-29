@@ -241,15 +241,19 @@
         status.textContent = "Choose a valid CAD history backup of at most 32 KiB.";
         return;
       }
-      if ($("screen-start").classList.contains("hidden") || temporary.has(LS.stats) ||
-          localStorage.getItem(LS.stats) !== current) {
+      const stillCurrent = () => {
+        if (!$("screen-start").classList.contains("hidden") && !temporary.has(LS.stats) &&
+            localStorage.getItem(LS.stats) === current) return true;
         status.textContent = "The quiz or scores changed. Choose the backup again to restore.";
-        return;
-      }
+        return false;
+      };
+      if (!stillCurrent()) return;
       if (!confirm("Replace local CAD scores with history from " + stats.attempts + " attempts?")) {
         status.textContent = "Restore cancelled.";
         return;
       }
+      // A different tab can finish a quiz while the confirmation is open.
+      if (!stillCurrent()) return;
       const restored = JSON.stringify(stats);
       localStorage.setItem(LS.stats, restored);
       recent.set(LS.stats, restored);
