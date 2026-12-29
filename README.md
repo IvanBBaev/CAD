@@ -110,6 +110,10 @@ history. Restoring a backup requires working browser storage.
 Open **Back up or restore scores** on the start screen. Download a JSON file to keep
 the most recent 30 results, recorded dates, lifetime attempt count and best and worst scores
 plus missed-question IDs and counts.
+Local miss counts start over for a question whose wording, options
+or answer key changes. Other questions and overall scores keep their history.
+Older results without revision data are matched by ID. A restored score file
+uses the current questions. Local revision markers stay out of the download.
 A restore accepts a CAD backup up to 32 KiB and replaces these statistics after you confirm.
 It leaves the current session and theme alone. The file stays local and contains no question
 text, answer choices or session data.

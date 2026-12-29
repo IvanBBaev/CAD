@@ -418,7 +418,9 @@ test("a local download and restore round trip copies scores and no session or th
   restored.confirm = (message) => { question = message; return true; };
   assert.match(await importHistory(restored, json), /History restored/);
   assert.match(question, /43 attempts/);
-  assert.deepEqual(JSON.parse(target.get(historyKey)), scores);
+  const { questionVersions, ...restoredScores } = JSON.parse(target.get(historyKey));
+  assert.match(questionVersions[11], /^\d+-\d+$/);
+  assert.deepEqual(restoredScores, scores);
   assert.equal(target.get("cad.session"), progress);
   assert.equal(target.get("cad.theme"), "dark");
   assert.equal(restored("statAttempts").textContent, 43);
@@ -695,7 +697,9 @@ test("recover the consecutive score suffix without moving dates or renumbering a
   let exported;
   get("historyDownload").onclick = () => { exported = get("historyDownload").href; };
   get("historyExport").click();
-  assert.deepEqual(JSON.parse(decodeURIComponent(exported.split(",")[1])).stats, saved);
+  const { questionVersions, ...downloadable } = saved;
+  assert.ok(questionVersions[11]);
+  assert.deepEqual(JSON.parse(decodeURIComponent(exported.split(",")[1])).stats, downloadable);
 });
 
 test("review includes correct flags once and retries only flagged single and multi-select questions", async () => {
@@ -1659,4 +1663,30 @@ test("a completely retired bank cannot resume or be replaced without confirmatio
   next("startBtn").click();
   assert.match(warning, /Replace/);
   assert.equal(storage.get("cad.session"), before);
+});
+
+test("question revisions reset only the affected misses and keep overall scores", async () => {
+  const other = { ...single, id: 12, text: "Choose the round symbol." };
+  const storage = new Map([[historyKey, JSON.stringify({
+    ...scores, missed: { 11: 2, 12: 2 },
+  })]]);
+  const first = await boot([single, other], storage);
+  first("startBtn").click();
+  first("finishBtn").click();
+  const raw = storage.get(historyKey);
+  const old = JSON.parse(raw);
+  assert.deepEqual(Object.keys(old.questionVersions), ["11", "12"]);
+  const changed = { ...single, correct: ["A"] };
+  const get = await boot([changed, other], storage);
+  assert.equal(get("missedCount").textContent, 1);
+  assert.equal(storage.get(historyKey), raw);
+  get("startBtn").click();
+  pick(get, "B");
+  get("finishBtn").click();
+  const saved = JSON.parse(storage.get(historyKey));
+  assert.deepEqual(saved.missed, { 11: 1, 12: 2 });
+  assert.equal(saved.attempts, old.attempts + 1);
+  assert.equal(saved.best, old.best);
+  assert.notEqual(saved.questionVersions[11], old.questionVersions[11]);
+  assert.equal(saved.questionVersions[12], old.questionVersions[12]);
 });

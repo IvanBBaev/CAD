@@ -258,7 +258,15 @@
     clean.missed = recordedMisses(saved);
     return clean;
   };
-  const saveStats = (s) => writeSaved(LS.stats, JSON.stringify(s));
+  // Only local per-question counters need a revision. Keep the portable score
+  // format and lifetime totals independent of edits to individual questions.
+  function encodeStats(stats) {
+    const ids = Object.keys(stats.missed || {});
+    if (!ids.length) return JSON.stringify(stats);
+    const questionVersions = Object.fromEntries(ids.map((id) => [id, revisions.get(Number(id))]));
+    return JSON.stringify({ ...stats, questionVersions });
+  }
+  const saveStats = (s) => writeSaved(LS.stats, encodeStats(s));
 
   // The backup contains only completed results. Never copy a session or unknown fields.
   function historyStats(stats) {
@@ -270,7 +278,7 @@
     if (attempts === history.length && (best !== Math.max(...history) || worst !== Math.min(...history))) return null;
     if (!Array.isArray(histAt) || histAt.length > history.length ||
         !histAt.every(validTime)) return null;
-    const missed = recordedMisses(stats);
+    const missed = recordedMisses({ missed: stats.missed });
     if (stats.missed !== undefined && (!stats.missed || typeof stats.missed !== "object" ||
         Array.isArray(stats.missed) || Object.keys(missed).length !== Object.keys(stats.missed).length)) return null;
     return { attempts, best, worst, history, histAt, lastPct: history[history.length - 1], missed };
@@ -331,7 +339,7 @@
       // nor bring back a completed attempt after a failed removal.
       const closed = storedAttempt(current, "closedAttempt");
       if (closed) stats.closedAttempt = closed;
-      const restored = JSON.stringify(stats);
+      const restored = encodeStats(stats);
       localStorage.setItem(LS.stats, restored);
       recent.set(LS.stats, restored);
       refreshStartStats();
@@ -624,6 +632,7 @@
     const counts = {};
     if (!st.missed || typeof st.missed !== "object" || Array.isArray(st.missed)) return counts;
     for (const { id } of BANK) {
+      if (st.questionVersions !== undefined && st.questionVersions?.[id] !== revisions.get(id)) continue;
       const n = st.missed[id];
       if (n === 1 || n === 2) counts[id] = n;
     }
