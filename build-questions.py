@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import re
 import subprocess
+from shutil import copymode
+from uuid import uuid4
 
 
 NOISE = [
@@ -147,6 +149,11 @@ def parse_questions(text):
     return [questions[number] for number in sorted(questions)]
 
 
+def displayed_label(label):
+    """Match the browser's whitespace collapsing without changing the saved text."""
+    return re.sub(r"[ \t\r\n]+", " ", label.strip())
+
+
 def validate_keys(questions):
     """Apply the same checks to extracted rows and to a saved question bank."""
     if not isinstance(questions, list) or not questions:
@@ -175,8 +182,8 @@ def validate_keys(questions):
         if (not isinstance(keys, list) or not keys or any(key not in letters for key in keys)
                 or len(set(keys)) != len(keys)):
             raise ValueError(f"Question #{number} has an invalid answer key.")
-        keyed_labels = {o["text"].strip() for o in options if o["letter"] in keys}
-        if any(o["letter"] not in keys and o["text"].strip() in keyed_labels for o in options):
+        keyed_labels = {displayed_label(o["text"]) for o in options if o["letter"] in keys}
+        if any(o["letter"] not in keys and displayed_label(o["text"]) in keyed_labels for o in options):
             raise ValueError(f"Question #{number} marks identical choices differently.")
         required = selection_count(stem, number)
         if required is not None and len(keys) != required:
@@ -204,14 +211,31 @@ def check_site(root):
     return len(questions)
 
 
+def write_bank(target, questions):
+    """Replace the bank only after the complete JSON file closes successfully."""
+    payload = json.dumps(questions, indent=2, ensure_ascii=False)
+    pending = target.with_name(f".{target.name}.{uuid4().hex}.tmp")
+    # Open exclusively before taking responsibility for this temporary file.
+    stream = pending.open("x", encoding="utf-8")
+    try:
+        with stream:
+            stream.write(payload)
+        if target.exists():
+            copymode(target, pending)
+        pending.replace(target)
+    except BaseException:
+        pending.unlink(missing_ok=True)
+        raise
+
+
 def main():
+    root = Path(__file__).resolve().parent
     source = subprocess.run(
-        ["pdftotext", "cad.pdf", "-"], capture_output=True, text=True, check=True
+        ["pdftotext", str(root / "cad.pdf"), "-"], capture_output=True, text=True, check=True
     )
     questions = parse_questions(source.stdout)
     validate_keys(questions)
-    payload = json.dumps(questions, indent=2, ensure_ascii=False)
-    Path("site/questions.json").write_text(payload, encoding="utf-8")
+    write_bank(root / "site" / "questions.json", questions)
     print(f"total questions: {len(questions)}")
     print(f"single: {sum(q['type'] == 'single' for q in questions)}")
     print(f"multi:  {sum(q['type'] == 'multi' for q in questions)}")

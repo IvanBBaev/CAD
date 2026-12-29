@@ -32,6 +32,11 @@ class ChoiceLabelsTest(unittest.TestCase):
             builder.validate_keys([row])
         row["options"][0]["text"] = "task"
         builder.validate_keys([row])
+        row["options"][1]["text"] = "Task name"
+        for label in ("Task  name", " Task\tname", "Task\r\n name"):
+            with self.subTest(label=label), self.assertRaisesRegex(ValueError, "identical choices"):
+                row["options"][0]["text"] = label
+                builder.validate_keys([row])
 
 
 class QuestionBankTest(unittest.TestCase):
@@ -145,7 +150,7 @@ class QuestionBankTest(unittest.TestCase):
         ]
         for result in cases:
             with self.subTest(result=result), patch.object(builder.subprocess, "run", side_effect=[result]) as run:
-                with patch.object(Path, "write_text") as write:
+                with patch.object(builder, "write_bank") as write:
                     with self.assertRaises((ValueError, subprocess.CalledProcessError)):
                         builder.main()
                     self.assertTrue(run.call_args.kwargs["check"])
@@ -193,6 +198,45 @@ class SavedBankTest(unittest.TestCase):
             self.check(duplicate)
         with self.assertRaises(ValueError):
             self.check("[")
+
+
+class BankOutputTest(unittest.TestCase):
+    def test_failed_replace_preserves_the_saved_bank_and_leaves_no_partial_file(self):
+        write = builder.write_bank
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "questions.json"
+            target.write_bytes(b"previous")
+            mode = target.stat().st_mode
+            rows = [{"id": 1, "text": "Résumé"}]
+            with patch.object(Path, "replace", side_effect=OSError("synthetic write failure")):
+                with self.assertRaisesRegex(OSError, "synthetic write failure"):
+                    write(target, rows)
+            self.assertEqual(target.read_bytes(), b"previous")
+            self.assertEqual(list(target.parent.iterdir()), [target])
+            write(target, rows)
+            self.assertEqual(target.read_bytes(), json.dumps(rows, indent=2, ensure_ascii=False).encode())
+            self.assertEqual(target.stat().st_mode, mode)
+            self.assertEqual(list(target.parent.iterdir()), [target])
+
+    def test_rebuild_uses_the_same_project_directory_as_the_offline_check(self):
+        main = builder.main
+        rows = [{
+            "id": 1, "type": "single", "text": "Which shape?", "correct": ["A"],
+            "options": [{"letter": "A", "text": "Circle"}, {"letter": "B", "text": "Square"}],
+        }]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            writes = []
+            environment = {
+                "__file__": str(root / "build-questions.py"),
+                "parse_questions": lambda text: rows,
+                "write_bank": lambda target, content: writes.append((target, content)),
+            }
+            with patch.dict(main.__globals__, environment), patch.object(subprocess, "run") as run:
+                with patch("builtins.print"):
+                    main()
+            self.assertEqual(run.call_args.args[0], ["pdftotext", str(root / "cad.pdf"), "-"])
+            self.assertEqual(writes, [(root / "site" / "questions.json", rows)])
 
 
 if __name__ == "__main__":

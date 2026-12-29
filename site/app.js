@@ -241,6 +241,10 @@
     return count;
   }
 
+  // Match the whitespace a learner sees on the buttons. Keep case
+  // and the original question text, keys and shuffle order intact.
+  const displayedLabel = (label) => label.trim().replace(/[ \t\r\n]+/g, " ");
+
   function validateBank(questions) {
     if (!Array.isArray(questions) || !questions.length) {
       throw new Error("The question bank is empty or invalid.");
@@ -269,8 +273,8 @@
       }
       const keyedLabels = new Set(q.options
         .filter((option) => q.correct.includes(option.letter))
-        .map((option) => option.text.trim()));
-      if (q.options.some((option) => !q.correct.includes(option.letter) && keyedLabels.has(option.text.trim()))) {
+        .map((option) => displayedLabel(option.text)));
+      if (q.options.some((option) => !q.correct.includes(option.letter) && keyedLabels.has(displayedLabel(option.text)))) {
         throw new Error(`Question #${q.id} marks identical choices differently.`);
       }
       const expected = selectionCount(q.text);

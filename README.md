@@ -201,6 +201,8 @@ text, answer choices or session data.
 
 ### Build from source
 
+`build-questions.py` resolves paths from its own directory for both a rebuild and `--check`. A rebuild replaces the saved bank only after the new JSON file closes successfully.
+
 Requires `pdftotext` from [Poppler](https://poppler.freedesktop.org/):
 
 ```bash
