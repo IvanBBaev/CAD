@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Build the CAD question bank from the SecExams PDF, checking keys before writing."""
+import argparse
 import json
 from pathlib import Path
 import re
@@ -146,11 +147,66 @@ def parse_questions(text):
     return [questions[number] for number in sorted(questions)]
 
 
+def validate_keys(questions):
+    """Apply the same checks to extracted rows and to a saved question bank."""
+    if not isinstance(questions, list) or not questions:
+        raise ValueError("No questions extracted.")
+    seen = set()
+    for question in questions:
+        number = question.get("id") if isinstance(question, dict) else None
+        if type(number) is not int or not 1 <= number <= 2**53 - 1 or number in seen:
+            raise ValueError("Question IDs must be unique positive safe integers.")
+        seen.add(number)
+        stem = question.get("text")
+        if not isinstance(stem, str) or not stem.strip():
+            raise ValueError(f"Question #{number} needs a prompt.")
+        options = question.get("options")
+        if not isinstance(options, list) or len(options) < 2:
+            raise ValueError(f"Question #{number} needs at least two options.")
+        letters = []
+        for option in options:
+            if (not isinstance(option, dict) or not isinstance(option.get("text"), str)
+                    or not option["text"].strip()):
+                raise ValueError(f"Question #{number} needs nonempty options.")
+            letters.append(option.get("letter"))
+        if letters != list("ABCDEFGHIJ"[:len(letters)]):
+            raise ValueError(f"Question #{number} needs distinct consecutive options from A.")
+        keys = question.get("correct")
+        if (not isinstance(keys, list) or not keys or any(key not in letters for key in keys)
+                or len(set(keys)) != len(keys)):
+            raise ValueError(f"Question #{number} has an invalid answer key.")
+        required = selection_count(stem, number)
+        if required is not None and len(keys) != required:
+            raise ValueError(f"Question #{number} has an inconsistent selection count.")
+        if question.get("type") != ("multi" if len(keys) > 1 else "single"):
+            raise ValueError(f"Question #{number} has the wrong question type.")
+
+
+def distinct_object(pairs):
+    """Reject duplicate JSON members before a later answer can replace an earlier one."""
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError("Duplicate JSON member in question data.")
+        obj[key] = value
+    return obj
+
+
+def check_site(root):
+    """Validate the saved bank without extracting the PDF or replacing any file."""
+    site = Path(root) / "site"
+    bank = (site / "questions.json").read_text(encoding="utf-8")
+    questions = json.loads(bank, object_pairs_hook=distinct_object)
+    validate_keys(questions)
+    return len(questions)
+
+
 def main():
     source = subprocess.run(
         ["pdftotext", "cad.pdf", "-"], capture_output=True, text=True, check=True
     )
     questions = parse_questions(source.stdout)
+    validate_keys(questions)
     payload = json.dumps(questions, indent=2, ensure_ascii=False)
     Path("site/questions.json").write_text(payload, encoding="utf-8")
     print(f"total questions: {len(questions)}")
@@ -159,7 +215,15 @@ def main():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="Validate the saved bank without rebuilding it.")
+    args = parser.parse_args()
     try:
-        main()
+        if args.check:
+            count = check_site(Path(__file__).resolve().parent)
+            print(f"Checked {count} saved questions.")
+        else:
+            main()
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        raise SystemExit(f"Could not build the question bank. {error}") from error
+        action = "check" if args.check else "build"
+        raise SystemExit(f"Could not {action} the question bank. {error}") from None

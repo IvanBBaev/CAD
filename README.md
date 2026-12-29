@@ -152,8 +152,14 @@ Requires `pdftotext` from [Poppler](https://poppler.freedesktop.org/):
 ```bash
 brew install poppler          # macOS
 # or: apt-get install poppler-utils  # Linux
+python3 build-questions.py --check   # check saved keys and selection counts without the PDF
 python3 build-questions.py    # regenerate site/questions.json
 ```
+
+The read-only `--check` command needs only Python. It rejects duplicate JSON
+members or question numbers, unusable options, conflicting selection counts
+and keys that do not match the available answers. A failed check exits with
+a nonzero status and leaves the saved bank unchanged.
 
 ### Run locally
 
