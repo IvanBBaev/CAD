@@ -149,3 +149,12 @@ MIT (educational use)
 ---
 
 **Note:** This content is exam preparation material from SecExams. See individual questions for accuracy; use for study purposes.
+
+## Review flagged questions
+
+Flag questions during a quiz to revisit them after grading. Incorrect and
+unanswered questions keep their flags in the regular review. Correct flagged
+answers have a separate section.
+**Retry flagged questions** starts a fresh attempt in the same mode with
+just those questions, no saved answers and no flags. Retrying wrong answers
+still includes only graded mistakes.
