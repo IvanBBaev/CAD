@@ -687,11 +687,31 @@
     return counts;
   }
 
+  // Keep the choices stable when the other filters change. A selected
+  // topic with no matches should not fall back to the entire bank.
+  const bankTopics = new Map();
+  function loadStudyTopics() {
+    bankTopics.clear();
+    for (const q of BANK) bankTopics.set(q.id, topicOf(q));
+    const select = $("studyTopic");
+    const previous = select.value;
+    select.innerHTML = "";
+    const names = [...new Set(bankTopics.values())].sort((a, b) => a.localeCompare(b));
+    for (const topic of ["", ...names]) {
+      const option = el("option");
+      option.value = topic;
+      option.textContent = topic || "All topics";
+      select.appendChild(option);
+    }
+    select.value = names.includes(previous) ? previous : "";
+  }
+
   function availableQuestions(misses = recordedMisses(loadStats())) {
     const types = [];
     if ($("incSingle").checked) types.push("single");
     if ($("incMulti").checked) types.push("multi");
-    let pool = BANK.filter((q) => types.includes(q.type));
+    const topic = $("studyTopic").value;
+    let pool = BANK.filter((q) => types.includes(q.type) && (!topic || bankTopics.get(q.id) === topic));
     if ($("missedOnly").checked) pool = pool.filter((q) => misses[q.id] === 2);
     return $("dedupe").checked ? dedupeQuestions(pool) : pool;
   }
@@ -706,6 +726,8 @@
     const avail = availableQuestions(misses).length;
     $("statTotal").textContent = avail;
     $("qCount").textContent = avail;
+    $("countAll").textContent = `All (${avail})`;
+    $("topicPool").textContent = avail === 1 ? "1 matching question" : `${avail} matching questions`;
     $("statBest").textContent = st.best != null ? st.best + "%" : "–";
     $("statWorst").textContent = st.worst != null ? st.worst + "%" : "–";
     $("statAttempts").textContent = st.attempts || 0;
@@ -818,9 +840,10 @@
   function buildOrder() {
     let pool = availableQuestions();
     if (!pool.length) {
-      toast($("missedOnly").checked
+      const message = $("missedOnly").checked
         ? "No repeated misses match these filters"
-        : "Select at least one question type");
+        : "Select at least one question type";
+      toast($("studyTopic").value ? "No questions match this topic and these filters" : message);
       return null;
     }
 
@@ -1536,7 +1559,7 @@
   $("newBtn").onclick = () => { S = null; refreshStartStats(); show("start"); $("startBtn").focus(); };
 
   // Keep the top question count in sync with the type + dedupe filters.
-  ["dedupe", "incSingle", "incMulti", "missedOnly"].forEach((id) =>
+  ["studyTopic", "dedupe", "incSingle", "incMulti", "missedOnly"].forEach((id) =>
     $(id).addEventListener("change", refreshStartStats)
   );
 
@@ -1702,6 +1725,7 @@
       BANK = validateBank(await response.json());
       revisions = new Map(BANK.map((q) => [q.id, questionRevision(q)]));
       questionsById = new Map(BANK.map((q) => [q.id, q]));
+      loadStudyTopics();
       refreshStartStats();
       panel.classList.add("hidden");
       $("screen-start").classList.remove("hidden");
