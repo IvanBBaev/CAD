@@ -57,7 +57,7 @@ async function boot(bank, storage = new Map(), random = () => 0) {
     document, localStorage, window: { addEventListener() {}, scrollTo() {} },
     fetch: async () => ({ json: async () => bank }),
     Math: Object.assign(Object.create(Math), { random }),
-    setInterval: () => 1, clearInterval() {},
+    setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {},
   });
   await new Promise(setImmediate);
   return get;
@@ -95,4 +95,82 @@ test("a multiple answer needs the exact set in any order even with the count hid
     get("finishBtn").click();
     assert.equal(get("scorePct").textContent, expected, chosen);
   }
+});
+
+const letters = (get, selectedOnly = false) => get("qOptions").children
+  .filter((button) => !selectedOnly || button.classList.contains("selected"))
+  .map((button) => button.dataset.letter);
+const pick = (get, letter) => get("qOptions").children.find((button) => button.dataset.letter === letter).click();
+
+test("a shuffled exam resumes at the last grid jump with both option orders and answers intact", async () => {
+  const storage = new Map();
+  const draws = [0, 0, 0, 0, 0.6, 0.7, 0];
+  const get = await boot([single, multi], storage, () => draws.shift());
+  const exam = element();
+  exam.dataset.mode = "exam";
+  get("modeSeg").onclick({ target: { closest: () => exam } });
+  get("shuffleQ").checked = get("shuffleO").checked = get("showCounts").checked = true;
+  get("startBtn").click();
+  assert.deepEqual(letters(get), ["B", "C", "D", "A"]);
+  pick(get, "C");
+  pick(get, "A");
+  get("flagBtn").click();
+  get("nextBtn").click();
+  assert.deepEqual(letters(get), ["B", "A", "D", "C"]);
+  pick(get, "D");
+  pick(get, "B");
+  get("gridToggle").click();
+  get("grid").children[0].click();
+
+  // Reload before either the periodic save or beforeunload can run.
+  const snapshot = JSON.parse(storage.get("cad.session"));
+  assert.deepEqual(snapshot.order, [23, 11]);
+  assert.equal(snapshot.idx, 0);
+  assert.deepEqual(snapshot.answers, { 23: ["C", "A"], 11: ["B"] });
+  const resumed = await boot([single, multi], storage, () => assert.fail("resume shuffled again"));
+  assert.equal(resumed("statResume").textContent, "2/2");
+  resumed("resumeBtn").click();
+  assert.deepEqual(JSON.parse(storage.get("cad.session")), snapshot);
+  assert.equal(resumed("flagBtn")["aria-pressed"], "true");
+  assert.match(resumed("qText").innerHTML, /Choose two/);
+  assert.deepEqual(letters(resumed), ["B", "C", "D", "A"]);
+  assert.deepEqual(letters(resumed, true), ["C", "A"]);
+  resumed("nextBtn").click();
+  assert.deepEqual(letters(resumed), ["B", "A", "D", "C"]);
+  assert.deepEqual(letters(resumed, true), ["B"]);
+  resumed("finishBtn").click();
+  assert.equal(resumed("scorePct").textContent, "100%");
+  assert.equal(storage.has("cad.session"), false);
+});
+
+test("incompatible saved data stays in storage without breaking the start screen", async () => {
+  const valid = { mode: "exam", order: [11, 23] };
+  const second = [3, 0, 2, 1];
+  for (const bad of [
+    { order: [] }, { order: [11, 11] }, { order: [11, 99] }, { idx: 2 },
+    { answers: { 11: ["B", "A"] } }, { answers: { 23: ["A", "A"] } }, { answers: { 23: ["J"] } },
+    { shuffleMap: { 11: [0, 0, 2, 3], 23: second } }, { shuffleMap: { 11: [0, 1, 2, 4], 23: second } },
+    { shuffleMap: { 11: [0, 1], 23: second } }, { shuffleMap: { 23: second } },
+    { flagged: [99] }, { showCounts: "false" },
+  ]) {
+    const raw = JSON.stringify({ ...valid, ...bad });
+    const storage = new Map([["cad.session", raw]]);
+    const get = await boot([single, multi], storage);
+    assert.equal(get("statTotal").textContent, 2);
+    assert.equal(get("resumeRow").classList.contains("hidden"), true);
+    assert.equal(storage.get("cad.session"), raw);
+  }
+});
+
+test("a failed start keeps an older practice session resumable", async () => {
+  const legacy = { mode: "practice", order: [11, 23], answers: { 11: ["B"] } };
+  const raw = JSON.stringify(legacy);
+  const storage = new Map([["cad.session", raw]]);
+  const get = await boot([single, multi], storage);
+  get("incSingle").checked = get("incMulti").checked = false;
+  get("startBtn").click();
+  assert.equal(storage.get("cad.session"), raw);
+  get("resumeBtn").click();
+  assert.deepEqual(letters(get), ["A", "B", "C", "D"]);
+  assert.match(get("feedback").innerHTML, /Correct!/);
 });

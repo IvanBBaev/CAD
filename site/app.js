@@ -132,9 +132,44 @@
     localStorage.setItem(LS.session, JSON.stringify(slim));
   };
   const clearSession = () => localStorage.removeItem(LS.session);
+  function canResume(saved) {
+    if (!saved || !["practice", "exam"].includes(saved.mode)) return false;
+    const { order, idx = 0, elapsed = 0, answers = {}, shuffleMap = {}, flagged = [], revealed = [] } = saved;
+    if (!Array.isArray(order) || !order.length || new Set(order).size !== order.length) return false;
+    if (!Number.isInteger(idx) || idx < 0 || idx >= order.length) return false;
+    if (!Number.isSafeInteger(elapsed) || elapsed < 0) return false;
+    if (saved.showCounts !== undefined && typeof saved.showCounts !== "boolean") return false;
+    const pool = new Map(BANK.map((q) => [q.id, q]));
+    if (!order.every((id) => pool.has(id))) return false;
+    const selected = new Map(order.map((id) => [String(id), pool.get(id)]));
+    for (const ids of [flagged, revealed]) {
+      if (!Array.isArray(ids) || !ids.every((id) => order.includes(id))) return false;
+    }
+    for (const values of [answers, shuffleMap]) {
+      if (!values || typeof values !== "object" || Array.isArray(values)) return false;
+    }
+    for (const [id, letters] of Object.entries(answers)) {
+      const q = selected.get(id);
+      if (!q || !Array.isArray(letters) || !letters.length || new Set(letters).size !== letters.length) return false;
+      if (q.type === "single" && letters.length !== 1) return false;
+      if (!letters.every((letter) => q.options.some((option) => option.letter === letter))) return false;
+    }
+    // Option shuffling applies to the whole session, and each map is a permutation.
+    const mapped = Object.keys(shuffleMap).length;
+    if (mapped && mapped !== order.length) return false;
+    for (const [id, indices] of Object.entries(shuffleMap)) {
+      const size = selected.get(id)?.options.length;
+      if (!size || !Array.isArray(indices) || indices.length !== size || new Set(indices).size !== size) return false;
+      if (!indices.every((index) => Number.isInteger(index) && index >= 0 && index < size)) return false;
+    }
+    return true;
+  }
+
   const peekSession = () => {
-    try { return JSON.parse(localStorage.getItem(LS.session)); }
-    catch { return null; }
+    try {
+      const saved = JSON.parse(localStorage.getItem(LS.session));
+      return canResume(saved) ? saved : null;
+    } catch { return null; }
   };
 
   // ---------- theme ----------
@@ -506,7 +541,7 @@
       if (S.answers[id]) c.classList.add("answered");
       if (S.flagged.has(id)) c.classList.add("flagged");
       if (i === S.idx) c.classList.add("current");
-      c.onclick = () => { S.idx = i; renderQuestion(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+      c.onclick = () => go(i - S.idx);
       g.appendChild(c);
     });
   }
@@ -638,7 +673,8 @@
   );
 
   // ---------- start buttons ----------
-  $("startBtn").onclick = () => { clearSession(); startSession(null); };
+  // A new session replaces the old one only once buildOrder has succeeded.
+  $("startBtn").onclick = () => startSession(null);
   $("resumeBtn").onclick = () => {
     const sess = peekSession();
     if (sess) startSession(sess);
