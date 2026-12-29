@@ -15,6 +15,7 @@ Interactive ServiceNow CAD (Certified Application Developer) practice exam with 
 - **Keyboard shortcuts**: A–J select options. Left and Right navigate. Shift+F flags any
   question. F alone also flags when there is no F option. Enter on a button activates it.
   Otherwise Enter advances to the next question. Use Tab to reach Overview, Finish and Review.
+  On the last question, the next-question shortcut focuses Finish. Press Enter or Space on Finish to submit.
 - **Dark/Light theme** toggle
 
 ## ℹ️ About

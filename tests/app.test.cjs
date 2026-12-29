@@ -379,6 +379,8 @@ test("Enter on Check answer reveals practice feedback without finishing", async 
   assert.equal(get.active(), get("feedback"));
   assert.match(get("feedback").innerHTML, /Correct!/);
   get.press("Enter");
+  assert.equal(get.active(), get("nextBtn"));
+  get.press("Enter");
   assert.equal(get("scorePct").textContent, "100%");
 });
 
@@ -1846,4 +1848,23 @@ test("restoring score counts is atomic and requires a matching attempt and perce
     assert.match(await importHistory(get, withCounts(bad)), /valid CAD history/);
     assert.equal(storage.get(historyKey), before);
   }
+});
+
+test("advancing at the end of an exam focuses Finish until a deliberate activation", async () => {
+  const storage = new Map();
+  const get = await boot([single], storage);
+  chooseExam(get);
+  get.press("ArrowRight");
+  assert.equal(get.active(), get("nextBtn"));
+  get("qOptions").children[1].focus();
+  get.press("Enter");
+  get.press("ArrowRight");
+  get.press("ArrowRight");
+  get.press("Enter", { repeat: true });
+  assert.equal(get.active(), get("nextBtn"));
+  assert.equal(get("screen-quiz").classList.contains("hidden"), false);
+  assert.ok(storage.has("cad.session"));
+  get.press("Enter");
+  assert.equal(get("scorePct").textContent, "100%");
+  assert.equal(storage.has("cad.session"), false);
 });
