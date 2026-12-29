@@ -45,8 +45,12 @@ groups are study aids and do not affect scoring.
 ## Scoring
 
 The practice target is 70% of answered questions. Skipped items are shown separately.
+The result shows the number of correct answers needed for this attempt.
+If you skip every question, choose **Answer skipped questions** to try again.
 The app compares the exact fraction with the target before rounding. For example, 16 of 23
 displays as 69.5% and stays below the target. Previous saved scores remain as recorded.
+A score just below the 55% review threshold stays below it. A result of 218 out of 219
+shows 99.5%, and a single correct answer out of 408 shows 0.2%.
 
 ## Moving through the question overview
 

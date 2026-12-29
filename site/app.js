@@ -215,11 +215,23 @@
   const sameSet = (a, b) =>
     a.length === b.length && b.every((x) => a.includes(x));
 
-  const PASS_MARK = 70;
-  // Keep the familiar whole percentages except where rounding up would show a pass.
+  const PASS_MARK = 70, REVIEW_MARK = 55;
+  // Do not turn a wrong answer into a perfect score, hide the only
+  // correct answer, or round an attempt up into another verdict.
   function displayPercent(value) {
     const rounded = Math.round(value);
-    return value < PASS_MARK && rounded === PASS_MARK ? Math.floor(value * 10) / 10 : rounded;
+    if (value > 0 && value < 1) return Number(value.toPrecision(1));
+    if (value < rounded && [REVIEW_MARK, PASS_MARK, 100].includes(rounded)) {
+      return Math.floor(value * 10) / 10;
+    }
+    return rounded;
+  }
+
+  // Older histories protected only the pass mark. Keep their recorded
+  // percentages and accept a breakdown only if it matches either display.
+  function scoreMatches(value, pct) {
+    return displayPercent(value) === pct ||
+      ([0, 1, REVIEW_MARK, 100].includes(pct) && Math.round(value) === pct);
   }
 
   // The key must agree with the printed selection count, even when the hint is hidden.
@@ -355,7 +367,7 @@
       const graded = correct + wrong;
       const total = graded + skipped;
       if (!total || !Number.isSafeInteger(total * 100)) return;
-      if ((graded ? displayPercent(correct * 100 / graded) : 0) === pct) valid[id] = row;
+      if (scoreMatches(graded ? correct * 100 / graded : 0, pct)) valid[id] = row;
     });
     return valid;
   }
@@ -978,7 +990,7 @@
     const plotW = W - padL - padR, plotH = H - padT - padB;
     const X = (i) => padL + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW);
     const Y = (p) => padT + (1 - Math.max(0, Math.min(100, p)) / 100) * plotH;
-    const band = (p) => (p >= PASS_MARK ? "ok" : p >= 55 ? "mid" : "low");
+    const band = (p) => (p >= PASS_MARK ? "ok" : p >= REVIEW_MARK ? "mid" : "low");
     const dateOf = (i) => dates[i] ?? `#${first + i + 1}`;
     const rows = data.map((pct, i) => {
       const id = first + i + 1;
@@ -1787,8 +1799,14 @@
 
     // This practice app uses a 70% target on graded answers.
     let verdict, color;
-    if (passed) { verdict = "🎉 Pass-ready! Excellent work."; color = "var(--green)"; }
-    else if (pct >= 55) { verdict = "👍 Almost there — review the misses."; color = "var(--amber)"; }
+    const graded = correct + wrong;
+    const needed = Math.ceil(graded * PASS_MARK / 100);
+    $("scoreBasis").textContent = graded
+      ? `${correct} correct out of ${graded} graded. The ${PASS_MARK}% target requires ${needed} out of ${graded}.`
+      : "Choose “Answer skipped questions” to try again.";
+    if (!graded) { verdict = "No answers to grade."; color = "var(--text-dim)"; }
+    else if (passed) { verdict = "🎉 Pass-ready! Excellent work."; color = "var(--green)"; }
+    else if (correct * 100 >= REVIEW_MARK * graded) { verdict = "👍 Almost there — review the misses."; color = "var(--amber)"; }
     else { verdict = "📖 Keep studying — focus on weak areas."; color = "var(--red)"; }
     const v = $("verdict"); v.textContent = verdict; v.style.color = color;
     $("ring").style.background =
