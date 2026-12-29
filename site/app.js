@@ -313,13 +313,27 @@
     clean.missed = recordedMisses(saved);
     return clean;
   };
-  // Only local per-question counters need a revision. Keep the portable score
-  // format and lifetime totals independent of edits to individual questions.
-  function encodeStats(stats) {
+  function counterRevisions(stats) {
     const ids = Object.keys(stats.missed || {});
-    if (!ids.length) return JSON.stringify(stats);
-    const questionVersions = Object.fromEntries(ids.map((id) => [id, revisions.get(Number(id))]));
-    return JSON.stringify({ ...stats, questionVersions });
+    if (!ids.length) return undefined;
+    return Object.fromEntries(ids.map((id) => [id, revisions.get(Number(id))]));
+  }
+  function encodeStats(stats) {
+    return JSON.stringify({ ...stats, questionVersions: counterRevisions(stats) });
+  }
+
+  // Older exports have no tags. For a tagged export every validated counter
+  // needs a tag, including those that no longer describe the same question.
+  function resetChangedCounters(stats, tags) {
+    if (tags === undefined) return 0;
+    const counters = stats.missed;
+    const ids = Object.keys(counters);
+    if (!tags || typeof tags !== "object" || Array.isArray(tags) ||
+        Object.keys(tags).length !== ids.length ||
+        !ids.every((id) => typeof tags[id] === "string" && /^\d+-\d+$/.test(tags[id]))) return null;
+    const changed = ids.filter((id) => tags[id] !== revisions.get(Number(id)));
+    for (const id of changed) delete counters[id];
+    return changed.length;
   }
   const saveStats = (s) => writeSaved(LS.stats, encodeStats(s));
 
@@ -353,7 +367,7 @@
       status.textContent = "No valid completed history to download.";
       return;
     }
-    const json = JSON.stringify({ app: "CAD", version: 1, stats });
+    const json = JSON.stringify({ app: "CAD", version: 1, stats, questionRevisions: counterRevisions(stats) });
     const link = $("historyDownload");
     link.href = "data:application/json;charset=utf-8," + encodeURIComponent(json);
     link.click();
@@ -375,12 +389,15 @@
         return;
       }
       const current = localStorage.getItem(LS.stats);
-      let stats;
+      let stats, reset = 0;
       try {
         const backup = file.size <= 32768 && JSON.parse(await file.text());
-        if (backup?.app === "CAD" && backup.version === 1) stats = historyStats(backup.stats);
+        if (backup?.app === "CAD" && backup.version === 1) {
+          stats = historyStats(backup.stats);
+          if (stats) reset = resetChangedCounters(stats, backup.questionRevisions);
+        }
       } catch { /* An unreadable file is also an invalid backup. */ }
-      if (!stats) {
+      if (!stats || reset === null) {
         status.textContent = "Choose a valid CAD history backup of at most 32 KiB.";
         return;
       }
@@ -391,7 +408,8 @@
         return false;
       };
       if (!stillCurrent()) return;
-      if (!confirm("Replace local CAD scores with history from " + stats.attempts + " attempts?")) {
+      const warning = reset ? ` Counters will reset for ${reset} changed question${reset === 1 ? "" : "s"}.` : "";
+      if (!confirm("Replace local CAD scores with history from " + stats.attempts + " attempts?" + warning)) {
         status.textContent = "Restore cancelled.";
         return;
       }
@@ -405,7 +423,8 @@
       localStorage.setItem(LS.stats, restored);
       recent.set(LS.stats, restored);
       refreshStartStats();
-      status.textContent = "History restored. Your current quiz is unchanged.";
+      status.textContent = "History restored. Your current quiz is unchanged." +
+        (reset ? ` Reset counters for ${reset} changed question${reset === 1 ? "" : "s"}.` : "");
     } catch {
       status.textContent = "Could not restore history. Check browser storage.";
     } finally {

@@ -414,7 +414,10 @@ test("a local download and restore round trip copies scores and no session or th
   get("historyExport").click();
   assert.match(link, /^data:application\/json;charset=utf-8,/);
   const json = decodeURIComponent(link.split(",")[1]);
-  assert.deepEqual(JSON.parse(json), historyBackup);
+  const { questionRevisions, ...portable } = JSON.parse(json);
+  assert.deepEqual(portable, historyBackup);
+  assert.deepEqual(Object.keys(questionRevisions), ["11"]);
+  assert.match(questionRevisions[11], /^\d+-\d+$/);
   assert.equal(get("historyDownload").href, undefined);
   const progress = JSON.stringify({ mode: "practice", order: [11], answers: {} });
   const target = new Map([["cad.session", progress], ["cad.theme", "dark"]]);
@@ -2014,4 +2017,41 @@ test("count review skips blanks and wraps from an overfilled question to an unde
   assert.deepEqual(labels(), ["Question 2, unanswered"]);
   assert.equal(get("nextOpenBtn").disabled, false);
   assert.equal(get("nextOpenBtn").textContent, "Next unfinished");
+});
+
+test("portable history resets a changed answer key only after explicit confirmation", async () => {
+  const source = new Map([[historyKey, JSON.stringify({ ...scores, missed: { 11: 2, 23: 1 } })]]);
+  const first = await boot([single, multi], source);
+  let href;
+  const download = first("historyDownload");
+  download.onclick = () => { href = download.href; };
+  first("historyExport").click();
+  const raw = decodeURIComponent(href.split(",")[1]);
+  const backup = JSON.parse(raw);
+  const storage = new Map();
+  const get = await boot([{ ...single, correct: ["A"] }, multi], storage);
+  const prior = storage.get("cad.stats");
+  const session = storage.get("cad.session");
+  get.confirm = () => assert.fail("Partial or malformed revision maps must not reach confirmation");
+  for (const tags of [null, [], {}, { ...backup.questionRevisions, 11: "invalid" },
+    { ...backup.questionRevisions, 90: "1-1" }]) {
+    const invalid = JSON.stringify({ ...backup, questionRevisions: tags });
+    assert.match(await importHistory(get, invalid), /valid CAD history backup/);
+    assert.equal(storage.get("cad.stats"), prior);
+  }
+  get.confirm = (message) => {
+    assert.match(message, /reset for 1 changed question\./);
+    return false;
+  };
+  assert.match(await importHistory(get, raw), /cancelled/);
+  assert.equal(storage.get("cad.stats"), prior);
+  get.confirm = () => true;
+  assert.match(await importHistory(get, raw), /Reset counters for 1 changed question/);
+  const restored = JSON.parse(storage.get("cad.stats"));
+  assert.equal(restored.attempts, backup.stats.attempts);
+  assert.equal(restored.best, backup.stats.best);
+  assert.equal(restored.missed[11], undefined);
+  assert.deepEqual(restored.missed[23], backup.stats.missed[23]);
+  assert.deepEqual(Object.keys(restored.questionVersions), ["23"]);
+  assert.equal(storage.get("cad.session"), session);
 });
