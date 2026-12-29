@@ -47,6 +47,13 @@ The practice target is 70% of answered questions. Skipped items are shown separa
 The app compares the exact fraction with the target before rounding. For example, 16 of 23
 displays as 69.5% and stays below the target. Previous saved scores remain as recorded.
 
+## Limited browser storage
+
+If browser storage is blocked or full, keep the tab open. You can finish and
+review the quiz. A notice appears when some changes only last in this tab.
+Reloading may bring back older scores or answers. You can still download your
+history. Restoring a backup requires working browser storage.
+
 ## Local history backups
 
 Open **Back up or restore scores** on the start screen. Download a JSON file to keep
