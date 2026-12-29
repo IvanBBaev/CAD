@@ -151,9 +151,39 @@
   }
 
   // ---------- persistence ----------
+  const score = (p) => Number.isFinite(p) && p >= 0 && p <= 100;
+  const validTime = (t) => Number.isSafeInteger(t) && t >= 0 && Number.isFinite(new Date(t).getTime());
+  // A history is a consecutive series ending at the last attempt. Stop at
+  // a damaged entry so a score can never acquire another attempt's date.
+  function latestValid(values, limit, accepts) {
+    if (!Array.isArray(values)) return [];
+    let start = values.length;
+    while (start && values.length - start < limit && accepts(values[start - 1])) start--;
+    return values.slice(start);
+  }
+
   const loadStats = () => {
-    try { return JSON.parse(readSaved(LS.stats)) || {}; }
+    let saved;
+    try { saved = JSON.parse(readSaved(LS.stats)); }
     catch { return {}; }
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) return {};
+    const attempts = Number.isSafeInteger(saved.attempts) && saved.attempts >= 0 &&
+      saved.attempts < Number.MAX_SAFE_INTEGER ? saved.attempts : 0;
+    const history = latestValid(saved.history, 30, score);
+    const histAt = latestValid(saved.histAt, history.length, validTime);
+    const retained = history.length === 30 ? saved.history.length : history.length;
+    const clean = { attempts: Math.max(attempts, retained), history, histAt };
+    if (clean.attempts > history.length) {
+      if (score(saved.best)) clean.best = saved.best;
+      if (score(saved.worst)) clean.worst = saved.worst;
+    }
+    if (history.length) {
+      clean.best = Math.max(clean.best ?? 0, ...history);
+      clean.worst = Math.min(clean.worst ?? 100, ...history);
+      clean.lastPct = history.at(-1);
+    }
+    clean.missed = recordedMisses(saved);
+    return clean;
   };
   const saveStats = (s) => writeSaved(LS.stats, JSON.stringify(s));
 
@@ -161,13 +191,12 @@
   function historyStats(stats) {
     if (!stats || typeof stats !== "object") return null;
     const { attempts, history, histAt = [], best, worst } = stats;
-    const score = (p) => Number.isFinite(p) && p >= 0 && p <= 100;
     if (!Array.isArray(history) || !history.length || history.length > 30 || !history.every(score)) return null;
     if (!Number.isSafeInteger(attempts) || attempts < history.length || attempts >= Number.MAX_SAFE_INTEGER) return null;
     if (!score(best) || !score(worst) || best < Math.max(...history) || worst > Math.min(...history)) return null;
     if (attempts === history.length && (best !== Math.max(...history) || worst !== Math.min(...history))) return null;
     if (!Array.isArray(histAt) || histAt.length > history.length ||
-        !histAt.every((t) => Number.isSafeInteger(t) && t >= 0 && Number.isFinite(new Date(t).getTime()))) return null;
+        !histAt.every(validTime)) return null;
     const missed = recordedMisses(stats);
     if (stats.missed !== undefined && (!stats.missed || typeof stats.missed !== "object" ||
         Array.isArray(stats.missed) || Object.keys(missed).length !== Object.keys(stats.missed).length)) return null;
@@ -340,8 +369,9 @@
   // A correct answer retires a question. Skips do not change its practice history.
   function recordedMisses(st) {
     const counts = {};
+    if (!st.missed || typeof st.missed !== "object" || Array.isArray(st.missed)) return counts;
     for (const { id } of BANK) {
-      const n = st.missed?.[id];
+      const n = st.missed[id];
       if (n === 1 || n === 2) counts[id] = n;
     }
     return counts;
@@ -369,7 +399,7 @@
     $("statBest").textContent = st.best != null ? st.best + "%" : "–";
     $("statWorst").textContent = st.worst != null ? st.worst + "%" : "–";
     $("statAttempts").textContent = st.attempts || 0;
-    renderHistory(st.history, st.histAt);
+    renderHistory(st.history, st.histAt, st.attempts);
     const sess = peekSession();
     if (sess) {
       const answered = Object.keys(sess.answers || {}).length;
@@ -386,20 +416,23 @@
   // reference and a linear-regression trend line so the evolution of the success
   // rate is visible at a glance. `times` (optional) holds the finish timestamp of
   // each attempt so the x-axis can show real dates instead of attempt numbers.
-  function renderHistory(history, times) {
+  function renderHistory(history, times, attempts) {
     const box = $("statHistory");
     if (!history || !history.length) { box.innerHTML = ""; box.classList.add("hidden"); return; }
     const data = history.slice(-30);
     const t = (times || []).slice(-30);
     const n = data.length;
-    const first = history.length - n; // count of older attempts not shown
+    const first = attempts - n;
 
     const W = 340, H = 120, padL = 28, padR = 10, padT = 10, padB = 18;
     const plotW = W - padL - padR, plotH = H - padT - padB;
     const X = (i) => padL + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW);
     const Y = (p) => padT + (1 - Math.max(0, Math.min(100, p)) / 100) * plotH;
     const band = (p) => (p >= PASS_MARK ? "ok" : p >= 55 ? "mid" : "low");
-    const dateOf = (i) => (t[i] ? new Date(t[i]).toLocaleDateString() : `#${first + i + 1}`);
+    const dateOf = (i) => {
+      const ms = t[i - n + t.length];
+      return validTime(ms) ? new Date(ms).toLocaleDateString() : "#" + (first + i + 1);
+    };
 
     // horizontal gridlines + y labels at 0 / 50 / 100
     const grid = [0, 50, 100]
@@ -763,7 +796,7 @@
     const pct = graded ? displayPercent((correct * 100) / graded) : 0;
 
     // persist stats
-    st.attempts = (st.attempts || 0) + 1;
+    st.attempts = Math.min(Number.MAX_SAFE_INTEGER - 1, (st.attempts || 0) + 1);
     st.best = Math.max(st.best || 0, pct);
     st.worst = st.worst == null ? pct : Math.min(st.worst, pct);
     st.history = [...(st.history || []), pct].slice(-30);
