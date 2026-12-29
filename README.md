@@ -316,7 +316,8 @@ unanswered questions keep their flags in the regular review. Correct flagged
 answers have a separate section.
 **Retry flagged questions** starts a fresh attempt in the same mode with
 just those questions, no saved answers and no flags. Retrying wrong answers
-still includes only graded mistakes.
+still includes only graded mistakes. Both retries keep the displayed choice
+order for each included question, including when you pause and resume.
 
 ## Retry a failed load
 
