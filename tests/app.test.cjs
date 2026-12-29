@@ -1787,3 +1787,23 @@ test("resume keeps an unanswered choice editable even when an old checked marker
   assert.deepEqual(current.answers, { 11: ["B"], 12: ["A"] });
   assert.deepEqual(current.revealed, [12, 11]);
 });
+
+test("the history table keeps original attempt numbers, dates and the pass threshold", async () => {
+  const stamp = Date.UTC(2026, 8, 3, 12);
+  const old = { attempts: 43, history: [25, ...Array(28).fill(60), 69.5, 70], histAt: [stamp] };
+  const storage = new Map([[historyKey, JSON.stringify(old)]]);
+  const get = await boot([single], storage);
+  const html = get("statHistory").innerHTML;
+  assert.ok(html.includes("<summary>View scores as a table</summary>"));
+  assert.ok(html.includes("<caption>Recent scores, oldest first</caption>"));
+  assert.equal((html.match(/<th scope="row">/g) || []).length, 30);
+  assert.equal((html.match(/<circle /g) || []).length, 30);
+  assert.ok(html.includes('<th scope="row">14</th>'));
+  assert.ok(html.includes('<th scope="row">42</th><td>Not recorded</td><td>69.5%</td><td>Below</td>'));
+  const date = new Date(stamp).toLocaleDateString();
+  assert.ok(html.includes('<th scope="row">43</th><td>' + date + '</td><td>70%</td><td>Met</td>'));
+  assert.equal(storage.get(historyKey), JSON.stringify(old));
+  get("scoreRows").open = true;
+  get("dedupe").onchange();
+  assert.ok(get("statHistory").innerHTML.includes('<details id="scoreRows" open>'));
+});

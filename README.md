@@ -76,7 +76,9 @@ Downloaded history excludes this identifier.
 
 ## Saved results
 
-The chart uses the latest consecutive valid scores, up to 30. Dates are aligned
+Select **View scores as a table** below the chart to see each attempt,
+its date, score and whether it met the 70% target. The chart and table
+use the latest consecutive valid scores, up to 30. Dates are aligned
 with the most recent scores, including after a restore from an older browser.
 A damaged entry cannot stop grading. Backup imports still require valid data.
 
