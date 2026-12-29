@@ -10,8 +10,8 @@
 </head>
 <body>
   <header class="topbar">
-    <button type="button" class="brand" id="homeBrand" title="Home">
-      <span class="logo">?</span>
+    <button type="button" class="brand" id="homeBrand" title="Home" aria-label="CAD Practice home">
+      <span class="logo" aria-hidden="true">?</span>
       <span>CAD Practice <small>· ServiceNow</small></span>
     </button>
     <div class="spacer"></div>
@@ -109,6 +109,15 @@
       <p class="kbd-hint">Shortcuts in quiz: <span class="kbd">A–J</span> select · <span class="kbd">→</span>/<span class="kbd">Enter</span> next · <span class="kbd">←</span> back · <span class="kbd">Shift+F</span> flag</p>
     </section>
 
+    <section id="screen-paused" class="card hidden" aria-labelledby="pausedTitle">
+      <h2 id="pausedTitle" tabindex="-1" aria-describedby="pausedInfo">Quiz paused</h2>
+      <p id="pausedInfo"></p>
+      <div class="row-actions">
+        <button type="button" class="btn-primary" id="continueBtn">Continue quiz</button>
+        <button type="button" class="btn-ghost" id="pauseHomeBtn">Return home</button>
+      </div>
+    </section>
+
     <!-- ========== QUIZ SCREEN ========== -->
     <section id="screen-quiz" class="hidden">
       <p id="sessionNotice" role="status" hidden>
@@ -121,6 +130,7 @@
           <div class="bar"><i id="progBar" style="width:0%"></i></div>
         </div>
         <div class="timer" id="timer">00:00</div>
+        <button type="button" class="btn-ghost" id="pauseBtn">Pause</button>
       </div>
 
       <div class="card qcard">
