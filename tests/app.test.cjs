@@ -35,6 +35,7 @@ function element() {
     contains(node) { return this === node || this.children.includes(node); },
     addEventListener(name, callback) { this["on" + name] = callback; },
     setAttribute(name, value) { this[name] = value; },
+    removeAttribute(name) { delete this[name]; },
     scrollIntoView() {},
     click() { if (!this.disabled) this.onclick(); },
   };
@@ -72,6 +73,7 @@ async function boot(bank, storage = new Map(), random = () => 0) {
   };
   app.runInNewContext({
     document, localStorage, window: { addEventListener() {}, scrollTo() {} },
+    confirm: (message) => get.confirm?.(message) ?? true,
     fetch: async () => ({ json: async () => bank }),
     Math: Object.assign(Object.create(Math), { random }),
     setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {},
@@ -357,4 +359,95 @@ test("Enter on Check answer reveals practice feedback without finishing", async 
   assert.match(get("feedback").innerHTML, /Correct!/);
   get.press("Enter");
   assert.equal(get("scorePct").textContent, "100%");
+});
+
+const historyKey = "cad.stats";
+const scores = {
+  attempts: 43, best: 100, worst: 0, history: [69.5, 70], histAt: [1000], lastPct: 70, missed: { 11: 2 },
+};
+const historyBackup = { app: "CAD", version: 1, stats: scores };
+
+async function importHistory(get, file) {
+  const input = get("historyFile");
+  input.files = [typeof file === "string" ? { size: file.length, text: async () => file } : file];
+  await input.onchange();
+  assert.equal(input.disabled, false);
+  assert.equal(input.value, "");
+  return get("historyStatus").textContent;
+}
+
+test("a local download and restore round trip copies scores and no session or theme", async () => {
+  const source = new Map([
+    [historyKey, JSON.stringify({ ...scores, unknown: "private value" })],
+    ["cad.session", JSON.stringify({ mode: "exam", order: [11], answers: { 11: ["C"] } })],
+    ["cad.theme", "light"],
+  ]);
+  const get = await boot([single], source);
+  let link;
+  get("historyDownload").onclick = () => { link = get("historyDownload").href; };
+  get("historyExport").click();
+  assert.match(link, /^data:application\/json;charset=utf-8,/);
+  const json = decodeURIComponent(link.split(",")[1]);
+  assert.deepEqual(JSON.parse(json), historyBackup);
+  assert.equal(get("historyDownload").href, undefined);
+  const progress = JSON.stringify({ mode: "practice", order: [11], answers: {} });
+  const target = new Map([["cad.session", progress], ["cad.theme", "dark"]]);
+  const restored = await boot([single], target);
+  let question;
+  restored.confirm = (message) => { question = message; return true; };
+  assert.match(await importHistory(restored, json), /History restored/);
+  assert.match(question, /43 attempts/);
+  assert.deepEqual(JSON.parse(target.get(historyKey)), scores);
+  assert.equal(target.get("cad.session"), progress);
+  assert.equal(target.get("cad.theme"), "dark");
+  assert.equal(restored("statAttempts").textContent, 43);
+  assert.equal(restored("statBest").textContent, "100%");
+  assert.equal(restored("statWorst").textContent, "0%");
+  assert.equal(restored("missedCount").textContent, 1);
+});
+
+test("wrong app, invalid data and oversized backups never reach confirmation", async () => {
+  const original = JSON.stringify(scores);
+  const storage = new Map([[historyKey, original]]);
+  const get = await boot([single], storage);
+  let asked = 0;
+  let read = 0;
+  get.confirm = () => { asked++; return true; };
+  const broken = [
+    { attempts: 1 }, { attempts: 1.5 }, { history: [] }, { history: [null] },
+    { history: [101] }, { history: [-1] }, { history: ["70"] }, { history: Array(31).fill(60) },
+    { best: 65 }, { worst: 80 }, { attempts: 2, best: 71, worst: 69.5 },
+    { histAt: [1, 2, 3] }, { histAt: ["day"] }, { histAt: [9e15] },
+    { missed: { 99: 1 } }, { missed: { 11: 3 } }, { missed: [] }, { missed: null },
+  ];
+  for (const file of [
+    "{", "null", JSON.stringify({ ...historyBackup, app: "CSA" }),
+    JSON.stringify({ ...historyBackup, version: 2 }),
+    { size: 32769, text: async () => { read++; return JSON.stringify(historyBackup); } },
+    { size: 2, text: async () => { throw new Error("unreadable"); } },
+    ...broken.map((change) => JSON.stringify({ ...historyBackup, stats: { ...scores, ...change } })),
+  ]) {
+    assert.match(await importHistory(get, file), /valid CAD history/);
+    assert.equal(storage.get(historyKey), original);
+  }
+  assert.equal(asked, 0);
+  assert.equal(read, 0);
+});
+
+test("cancellation, a concurrent score change and full storage preserve the last good value", async () => {
+  const original = JSON.stringify({ ...scores, attempts: 52 });
+  const storage = new Map([[historyKey, original]]);
+  const get = await boot([single], storage);
+  const json = JSON.stringify(historyBackup);
+  get.confirm = () => false;
+  assert.match(await importHistory(get, json), /cancelled/);
+  assert.equal(storage.get(historyKey), original);
+  get.confirm = () => true;
+  const newer = JSON.stringify({ ...scores, attempts: 53 });
+  const slow = { size: json.length, text: async () => { storage.set(historyKey, newer); return json; } };
+  assert.match(await importHistory(get, slow), /changed/);
+  assert.equal(storage.get(historyKey), newer);
+  storage.set = () => { throw new Error("full"); };
+  assert.match(await importHistory(get, json), /browser storage/);
+  assert.equal(storage.get(historyKey), newer);
 });

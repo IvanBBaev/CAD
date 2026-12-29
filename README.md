@@ -33,6 +33,15 @@ This is a practice exam for the **ServiceNow Certified Application Developer (CA
 
 **Study tips:** Practice mode gives instant feedback for learning. Exam mode simulates the real test with timed scoring. Multi-answer questions require *all* correct answers marked. Use keyboard shortcuts (A–J, →/←, Shift+F) for faster navigation.
 
+## Local history backups
+
+Open **Back up or restore scores** on the start screen. Download a JSON file to keep
+the most recent 30 results, recorded dates, lifetime attempt count and best and worst scores
+plus missed-question IDs and counts.
+A restore accepts a CAD backup up to 32 KiB and replaces these statistics after you confirm.
+It leaves the current session and theme alone. The file stays local and contains no question
+text, answer choices or session data.
+
 ## 🚀 Getting Started
 
 ### Build from source
