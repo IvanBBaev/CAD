@@ -47,6 +47,14 @@ The practice target is 70% of answered questions. Skipped items are shown separa
 The app compares the exact fraction with the target before rounding. For example, 16 of 23
 displays as 69.5% and stays below the target. Previous saved scores remain as recorded.
 
+## Moving through the question overview
+
+Tab into the question numbers once. Use arrows to move between visible
+questions and Home or End to reach the first or last match. Press Enter to
+open a question or Escape to close the overview. Moving focus leaves the
+current question and its answers unchanged. With letter shortcuts enabled,
+Shift+F changes the flag of the focused number.
+
 ## Keyboard layout
 
 The default **Letter shortcuts** setting uses typed letters. Choose **Physical keys**
