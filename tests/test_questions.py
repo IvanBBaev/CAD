@@ -22,6 +22,18 @@ def section(hint="", key="A", number=1):
     )
 
 
+class ChoiceLabelsTest(unittest.TestCase):
+    def test_equal_display_text_must_agree_on_correctness(self):
+        row = {
+            "id": 72, "text": "Which identifier?", "type": "single", "correct": ["B"],
+            "options": [{"letter": "A", "text": " Task "}, {"letter": "B", "text": "Task"}],
+        }
+        with self.assertRaisesRegex(ValueError, "Question #72 marks identical choices"):
+            builder.validate_keys([row])
+        row["options"][0]["text"] = "task"
+        builder.validate_keys([row])
+
+
 class QuestionBankTest(unittest.TestCase):
     def test_numeric_and_spelled_hints_are_independent_of_the_answer_key(self):
         for hint, key, expected in [

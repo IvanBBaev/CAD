@@ -267,6 +267,12 @@
           || new Set(q.correct).size !== q.correct.length) {
         throw new Error(`Question #${q.id} has an invalid answer key.`);
       }
+      const keyedLabels = new Set(q.options
+        .filter((option) => q.correct.includes(option.letter))
+        .map((option) => option.text.trim()));
+      if (q.options.some((option) => !q.correct.includes(option.letter) && keyedLabels.has(option.text.trim()))) {
+        throw new Error(`Question #${q.id} marks identical choices differently.`);
+      }
       const expected = selectionCount(q.text);
       const count = q.correct.length;
       const valid = q.type === "single" ? count === 1 : q.type === "multi" && count >= 2;
