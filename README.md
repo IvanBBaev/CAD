@@ -105,6 +105,10 @@ and three errors in a longer quiz give 1 out of 4, or 25%. A skipped question
 adds nothing. Older scores without matching counts are left out. A history
 backup keeps these topic totals per attempt without including question text.
 
+Choose a topic in the table to set **Study topic**. The question count respects
+the current types, duplicate filter and repeated misses. The quiz starts only
+when you press **Start**. Topics absent from the bank remain plain text.
+
 ## Practice by topic
 
 **Remove duplicate questions** keeps a repeated prompt when its choices

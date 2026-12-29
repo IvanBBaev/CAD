@@ -1750,7 +1750,7 @@
     $("recentTopics").hidden = !attempts.length;
     $("recentTopicCount").textContent = attempts.length === 1
       ? "1 quiz with topic counts" : `${attempts.length} quizzes with topic counts`;
-    renderTopicResults(groups, $("recentTopicRows"));
+    renderTopicResults(groups, $("recentTopicRows"), new Set(bankTopics.values()));
   }
 
   function groupTopics() {
@@ -1768,7 +1768,7 @@
     return groups;
   }
 
-  function renderTopicResults(groups, table) {
+  function renderTopicResults(groups, table, availableTopics) {
     table.innerHTML = "";
     const rows = [...groups.values()].sort((a, b) => {
       if (!a.attempted || !b.attempted) return b.attempted - a.attempted || a.topic.localeCompare(b.topic);
@@ -1778,7 +1778,21 @@
       const tr = el("tr");
       const heading = el("th");
       heading.setAttribute("scope", "row");
-      heading.textContent = row.topic;
+      if (availableTopics?.has(row.topic)) {
+        const choose = el("button", "topic-shortcut");
+        choose.textContent = row.topic;
+        choose.setAttribute("aria-label", `Study ${row.topic}`);
+        choose.onclick = () => {
+          if (S || !table.contains(tr)) return;
+          const topic = $("studyTopic");
+          topic.value = row.topic;
+          refreshStartStats();
+          topic.focus();
+        };
+        heading.appendChild(choose);
+      } else {
+        heading.textContent = row.topic;
+      }
       tr.appendChild(heading);
       const accuracy = row.attempted ? displayPercent((100 * row.correct) / row.attempted) + "%" : "—";
       for (const value of [row.attempted, row.correct, accuracy]) {

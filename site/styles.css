@@ -338,6 +338,11 @@ a { color: var(--blue); }
 }
 .topic-results th:first-child { text-align: left; }
 .topic-results tbody th { font-weight: 500; }
+.topic-shortcut {
+  background: none; border: 0; padding: 4px 0; color: var(--accent); font: inherit;
+  text-align: left; text-decoration: underline; text-underline-offset: .15em; cursor: pointer;
+}
+.topic-shortcut:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 @media (max-width: 480px) {
   .topic-results table { font-size: 0.875rem; }
   .topic-results th { overflow-wrap: anywhere; }

@@ -2113,7 +2113,7 @@ test("recent accuracy weights graded answers rather than averaging quiz percenta
   assert.equal(get("recentTopics").hidden, false);
   assert.equal(get("recentTopicCount").textContent, "2 quizzes with topic counts");
   const rows = (home) => home("recentTopicRows").children.map((tr) =>
-    tr.children.map((cell) => cell.textContent));
+    tr.children.map((cell) => cell.children[0]?.textContent ?? cell.textContent));
   assert.deepEqual(rows(get), [["Client Scripts", "4", "1", "25%"]]);
   assert.equal(get("recentTopicRows").children[0].children[0].scope, "row");
   const saved = storage.get(historyKey);
@@ -3223,4 +3223,34 @@ test("a downloaded practice set reopens blank, in quiz order and without any sco
   assert.equal(get("screen-paused").classList.contains("hidden"), false);
   oldExport();
   assert.equal(downloads.length, 1);
+});
+
+test("topic history leads into the same filtered quiz without starting or replacing a saved session", async () => {
+  const stats = { ...scores, tallies: { 43: [7, 3, 1] }, topicHistory: {
+    43: [["Client Scripts", 2, 4], ["Business Rules", 5, 6]],
+  } };
+  const saved = JSON.stringify({ order: [12], mode: "exam", answers: { 12: ["A"] } });
+  const storage = new Map([[historyKey, JSON.stringify(stats)], ["cad.session", saved]]);
+  const bank = [{ ...single, topic: "Client Scripts" },
+    { ...single, id: 12, topic: "Client Scripts", text: "A second question." }, { ...single, id: 13 }];
+  const get = await boot(bank, storage);
+  get("missedOnly").checked = true;
+  get("missedOnly").onchange();
+  const [present, retired] = get("recentTopicRows").children;
+  const choose = present.children[0].children[0];
+  assert.equal(choose["aria-label"], "Study Client Scripts");
+  assert.equal(retired.children[0].textContent, "Business Rules");
+  assert.equal(retired.children[0].children.length, 0);
+  choose.click();
+  const topic = get("studyTopic");
+  assert.equal(topic.value, "Client Scripts");
+  assert.equal(get.active(), topic);
+  assert.equal(get("topicPool").textContent, "1 matching question");
+  assert.equal(get("missedOnly").checked, true);
+  assert.equal(storage.get("cad.session"), saved);
+  assert.equal(storage.get(historyKey), JSON.stringify(stats));
+  topic.value = "";
+  topic.onchange();
+  choose.click();
+  assert.equal(topic.value, "");
 });
