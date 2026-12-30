@@ -1758,6 +1758,28 @@ test("letter controls respect the device layout and can be disabled without losi
   assert.deepEqual(answers(), ["B"]);
 });
 
+test("overview controls keep quiz shortcuts out of the active question", async () => {
+  const key = "cad.session";
+  const storage = new Map([[key, JSON.stringify({ order: [11, 23], mode: "exam" })]]);
+  const get = await boot([single, multi], storage);
+  get("resumeBtn").click();
+  get("gridToggle").click();
+  const filter = get("gridFlaggedBtn");
+  get("gridPanel").appendChild(filter);
+  filter.focus();
+  get.press("Enter");
+  assert.equal(filter["aria-pressed"], "true");
+  const before = storage.get(key);
+  get.press("a");
+  get.press("F", { shiftKey: true });
+  get.press("ArrowRight");
+  assert.equal(storage.get(key), before);
+  assert.equal(get.active(), filter);
+  get.press("Escape");
+  assert.equal(get.active(), get("gridToggle"));
+  assert.equal(get("gridToggle")["aria-expanded"], "false");
+});
+
 test("arrow keys move through the visible overview without navigating or submitting a quiz", async () => {
   const bank = Array.from({ length: 5 }, (_, i) => ({ ...single, id: 21 + i, text: "Question " + (i + 1) }));
   const key = "cad.session";
