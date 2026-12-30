@@ -3019,6 +3019,27 @@ test("refreshing saved actions moves focus only when the focused action disappea
   }
 });
 
+test("losing the final repeated miss moves focus to the next available filter", async () => {
+  const key = "cad.stats";
+  const storage = new Map([[key, JSON.stringify({ attempts: 2, missed: { 11: 2 } })]]);
+  const get = await boot([single, multi], storage);
+  const filter = get("missedOnly");
+  filter.checked = true;
+  filter.focus();
+  filter.onchange();
+  assert.equal(get.active(), filter);
+  assert.equal(get("statTotal").textContent, 1);
+  storage.delete(key);
+  get.onstorage({ key });
+  assert.equal(filter.disabled, true);
+  assert.equal(filter.checked, false);
+  assert.equal(get("statTotal").textContent, 2);
+  assert.equal(get.active(), get("dedupe"));
+  get("incSingle").focus();
+  get.onstorage({ key });
+  assert.equal(get.active(), get("incSingle"));
+});
+
 test("a removed attempt leaves no stale time or question details", async () => {
   const storage = new Map();
   const { get } = await pausedQuizFile(storage);

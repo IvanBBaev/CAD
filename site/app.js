@@ -940,6 +940,9 @@
     $("missedCount").textContent = repeated;
     if (!repeated) $("missedOnly").checked = false;
     $("missedOnly").disabled = !repeated;
+    if (!repeated && active === $("missedOnly") && !$("screen-start").classList.contains("hidden")) {
+      $("dedupe").focus();
+    }
     const avail = availableQuestions(misses).length;
     $("statTotal").textContent = avail;
     $("qCount").textContent = avail;
