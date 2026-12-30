@@ -270,6 +270,11 @@
       if (typeof q.text !== "string" || !q.text.trim() || !Array.isArray(q.options) || q.options.length < 2) {
         throw new Error(`Question #${q.id} needs a stem and at least two options.`);
       }
+      // Rendering encodes each path component. A lone surrogate would throw
+      // after the exam had already started, instead of offering a bank retry.
+      if (q.image != null && (typeof q.image !== "string" || /[\uD800-\uDFFF]/u.test(q.image))) {
+        throw new Error(`Question #${q.id} has an invalid illustration reference.`);
+      }
       const letters = new Set();
       for (const option of q.options) {
         if (typeof option?.letter !== "string" || !/^[A-J]$/.test(option.letter) || letters.has(option.letter)

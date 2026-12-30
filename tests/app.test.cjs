@@ -129,6 +129,21 @@ test("inconsistent keys, counts, IDs and options prevent an exam from starting",
   }
 });
 
+test("an invalid illustration cannot strand an exam after the bank loads", async () => {
+  for (const image of [42, {}, ["diagram.png"], "images/\ud800.png"]) {
+    const saved = JSON.stringify({ mode: "exam", order: [11] });
+    const storage = new Map([["cad.session", saved]]);
+    const get = await boot([{ ...single, image }], storage);
+    assert.match(get("bankStatus").textContent, /#11 has an invalid illustration/);
+    assert.equal(get("bankRetryBtn").disabled, false);
+    assert.equal(get("screen-start").classList.contains("hidden"), true);
+    assert.equal(storage.get("cad.session"), saved);
+  }
+  const get = await boot([{ ...single, image: "images/\u{1f535}.png" }]);
+  get("startBtn").click();
+  assert.match(get("qImage").innerHTML, /images\/%F0%9F%94%B5\.png/);
+});
+
 test("a multiple answer needs the exact set in any order even with the count hidden", async () => {
   for (const [chosen, expected] of [["CA", "100%"], ["A", "0%"], ["ABC", "0%"], ["AB", "0%"]]) {
     const get = await boot([multi]);
