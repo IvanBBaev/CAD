@@ -2857,6 +2857,30 @@ test("jump by quiz number across a filter without losing answers or submitting t
   assert.equal(storage.has("cad.stats"), false);
 });
 
+test("review keeps the diagram belonging to each question, including later correct answers", async () => {
+  const bank = [
+    { ...single, image: "images/one #1.png" },
+    { ...single, id: 22, image: "images/two.png" },
+    { ...single, id: 23 },
+  ];
+  const storage = new Map([["cad.session", JSON.stringify({
+    mode: "exam", order: [11, 22, 23], answers: { 11: ["B"], 22: ["A"] },
+  })]]);
+  const get = await boot(bank, storage);
+  get("resumeBtn").click();
+  const firstFigure = get("qImage").innerHTML;
+  assert.match(firstFigure, /one%20%231\.png/);
+  get("finishBtn").click();
+  const list = get("reviewList");
+  const figure = (section) => list.children[section].children[1].children.find((node) => node.tagName === "FIGURE");
+  assert.match(figure(0).innerHTML, /two\.png/);
+  assert.equal(figure(1), undefined);
+  get("moreAnswersBtn").click();
+  assert.equal(figure(2).innerHTML, firstFigure);
+  assert.notEqual(figure(2), get("qImage"));
+  assert.match(figure(0).innerHTML, /two\.png/);
+});
+
 test("additional correct answers extend the review once without losing selected practice items", async () => {
   const key = "cad.session";
   const answers = { 11: ["B"], 22: ["A"], 23: ["B"] };

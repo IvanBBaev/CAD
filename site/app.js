@@ -1245,8 +1245,7 @@
   }
 
   // Optional illustration attached to a question (ServiceNow UI screenshot).
-  function renderImage(q) {
-    const fig = $("qImage");
+  function renderImage(q, fig = $("qImage")) {
     if (!q.image) { fig.innerHTML = ""; fig.classList.add("hidden"); return; }
     const src = q.image.split("/").map(encodeURIComponent).join("/");
     fig.innerHTML = `<img src="${src}" alt="Illustration for question #${q.id}" loading="lazy" />`;
@@ -2117,6 +2116,11 @@
     const wrap = el("div", "review-item");
     const flag = S.flagged.has(q.id) ? "⚑ Flagged · " : "";
     wrap.appendChild(el("div", "review-q", `${flag}#${q.id} · ${escapeHtml(displayText(q))}`));
+    if (q.image) {
+      const figure = el("figure", "qimage");
+      renderImage(q, figure);
+      wrap.appendChild(figure);
+    }
     const sel = S.answers[q.id] || [];
     const correctTxt = q.correct
       .map((l) => `${l}) ${escapeHtml((q.options.find((o) => o.letter === l) || {}).text || "")}`)
