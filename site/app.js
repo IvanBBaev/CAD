@@ -932,6 +932,8 @@
   }
 
   function refreshStartStats() {
+    // Hiding a focused action can move focus to the document immediately.
+    const active = document.activeElement;
     const st = loadStats();
     const misses = recordedMisses(st);
     const repeated = Object.values(misses).filter((n) => n === 2).length;
@@ -969,6 +971,11 @@
     } else {
       $("statResume").textContent = "–";
       $("resumeRow").classList.add("hidden");
+    }
+    const lostResume = !sess && (active === $("resumeBtn") || active === $("resumeCopyBtn"));
+    if ((lostResume || (active === discard && discard.hidden)) &&
+        !$("screen-start").classList.contains("hidden")) {
+      $(sess ? "resumeBtn" : "startBtn").focus();
     }
   }
 

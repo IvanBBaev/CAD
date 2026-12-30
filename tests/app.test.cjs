@@ -2995,6 +2995,30 @@ test("Resume shows the selected attempt and checks its identity before opening o
   }
 });
 
+test("refreshing saved actions moves focus only when the focused action disappears", async () => {
+  for (const id of ["resumeBtn", "resumeCopyBtn", "discardQuizBtn", "homeBrand"]) {
+    const storage = new Map();
+    const { get } = await pausedQuizFile(storage);
+    const action = get(id);
+    const key = "cad.session";
+    action.focus();
+    get.onstorage({ key });
+    assert.equal(get.active(), action);
+    // Simulate the browser dropping focus before the refresh finishes.
+    const classes = get("resumeRow").classList;
+    const add = classes.add;
+    classes.add = (name) => {
+      add(name);
+      if (name === "hidden" && id.startsWith("resume") && get.active() === action) get("homeBrand").focus();
+    };
+    storage.delete(key);
+    if (id === "resumeCopyBtn") get.onpageshow({ persisted: true });
+    else get.onstorage({ key });
+    assert.equal(get.active(), id === "homeBrand" ? action : get("startBtn"));
+    assert.equal(storage.has(key), false);
+  }
+});
+
 test("a removed attempt leaves no stale time or question details", async () => {
   const storage = new Map();
   const { get } = await pausedQuizFile(storage);
