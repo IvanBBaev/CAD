@@ -319,13 +319,27 @@
   const normKey = (q) =>
     withoutHints(q.text).toLowerCase().replace(/\s+/g, " ").trim();
 
+  function illustrationKey(image) {
+    if (!image) return "";
+    // Encode literal filename characters as renderImage does before the
+    // browser resolves relative segments against the current document.
+    const src = image.split("/").map(encodeURIComponent).join("/");
+    try {
+      return new URL(src, document.baseURI).href;
+    } catch {
+      // An unresolvable reference must not prevent the quiz from opening.
+      return src;
+    }
+  }
+
   // A repeated stem may refer to a different set of choices. Associate
   // each option with its own verdict before ignoring the lettering order.
   function duplicateKey(q) {
     const choices = q.options.map((option) =>
       JSON.stringify([displayedLabel(option.text), q.correct.includes(option.letter)])
     ).sort();
-    return JSON.stringify([normKey(q), q.type, choices]);
+    // The same prompt and choices can refer to different diagrams.
+    return JSON.stringify([normKey(q), q.type, illustrationKey(q.image), choices]);
   }
 
   function dedupeQuestions(pool) {

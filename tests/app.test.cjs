@@ -58,6 +58,7 @@ async function boot(bank, storage = new Map(), random = () => 0) {
   get("incSingle").checked = get("incMulti").checked = true;
   get("gridPanel").classList.add("hidden");
   const document = { ...element(), documentElement: element(), createElement, getElementById: get };
+  document.baseURI = "https://example.invalid/course/index.html";
   get.active = () => document.activeElement;
   get.press = (key, extra = {}) => {
     let prevented = false;
@@ -79,6 +80,7 @@ async function boot(bank, storage = new Map(), random = () => 0) {
     document.onvisibilitychange();
   };
   app.runInNewContext({
+    URL,
     performance: { now: () => now },
     crypto: { getRandomValues(pair) { pair[0] = ++attemptSequence; return pair; } },
     document, localStorage, window: { addEventListener(type, fn) { get["on" + type] = fn; }, scrollTo() {} },
@@ -3106,6 +3108,46 @@ test("duplicate removal keeps variants with other choices, keys or question type
   assert.equal(get("topicPool").textContent, "4 matching questions");
   get("startBtn").click();
   assert.deepEqual(JSON.parse(storage.get("cad.session")).order, [11, 13, 14, 15]);
+});
+
+test("duplicate removal keeps each distinct illustration and the text-only variant", async () => {
+  const bank = [
+    { ...single, image: "images/first.png" },
+    { ...single, id: 12, image: "images/second.png" },
+    { ...single, id: 13, image: "images/first.png" },
+    { ...single, id: 14 },
+    { ...single, id: 15, image: null },
+  ];
+  const storage = new Map();
+  const get = await boot(bank, storage);
+  get("dedupe").checked = true;
+  get("dedupe").onchange();
+  assert.equal(get("topicPool").textContent, "3 matching questions");
+  get("startBtn").click();
+  assert.deepEqual(JSON.parse(storage.get("cad.session")).order, [11, 12, 14]);
+  assert.match(get("qImage").innerHTML, /first\.png/);
+  get("nextBtn").click();
+  assert.match(get("qImage").innerHTML, /second\.png/);
+  get("nextBtn").click();
+  assert.equal(get("qImage").classList.contains("hidden"), true);
+});
+
+test("duplicate removal compares the resolved illustration paths", async () => {
+  const bank = [
+    { ...single, image: "images/first.png" },
+    { ...single, id: 12, image: "./images/first.png" },
+    { ...single, id: 13, image: "images/draft/../first.png" },
+    { ...single, id: 14, image: "/images/first.png" },
+    { ...single, id: 15, image: "images/part#1.png" },
+    { ...single, id: 16, image: "images/part%231.png" },
+  ];
+  const storage = new Map();
+  const get = await boot(bank, storage);
+  get("dedupe").checked = true;
+  get("dedupe").onchange();
+  assert.equal(get("topicPool").textContent, "4 matching questions");
+  get("startBtn").click();
+  assert.deepEqual(JSON.parse(storage.get("cad.session")).order, [11, 14, 15, 16]);
 });
 
 test("identical option labels cannot be graded differently, but case can be significant", async () => {
